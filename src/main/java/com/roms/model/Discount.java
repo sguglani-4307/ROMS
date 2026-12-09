@@ -10,19 +10,34 @@ import com.roms.enums.DiscountType;
 import java.math.BigDecimal;
 
 public class Discount {
-    private final int discountId;
+    private int discountId;
     private String name;
     private DiscountType type;
     private BigDecimal value;
     private boolean active;
 
-    public Discount(int discountId, String name, DiscountType type, BigDecimal value, boolean active) {
+    // Create a new discount with a temporary ID.
+    public Discount(String name, DiscountType type,
+                    BigDecimal value, boolean active) {
 
-        if (name == null || name.isBlank()){
+        this(TemporaryIds.next(), name, type, value, active);
+    }
+
+    // Constructor also used to reconstruct existing discounts.
+    public Discount(int discountId, String name,
+                    DiscountType type, BigDecimal value,
+                    boolean active) {
+
+        if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Name cannot be blank");
         }
 
         validateDiscount(type, value);
+
+        if (discountId == 0) {
+            throw new IllegalArgumentException("ID cannot be zero");
+        }
+
         this.discountId = discountId;
         this.name = name;
         this.type = type;
@@ -30,16 +45,30 @@ public class Discount {
         this.active = active;
     }
 
+    // Replace the temporary ID with the permanent database ID.
+    public void assignGeneratedId(int generatedId) {
+
+        if (discountId >= 0 || generatedId <= 0) {
+            throw new IllegalStateException("Only a new object can receive a " +
+                    "positive generated ID");
+        }
+
+        this.discountId = generatedId;
+    }
+
     private void validateDiscount(DiscountType type, BigDecimal value) {
+
         if (type == null || value == null || value.signum() < 0) {
             throw new IllegalArgumentException("Invalid Discount type or value");
         }
 
         if (type == DiscountType.PERCENTAGE &&
-                (value.compareTo(new BigDecimal("100")) > 0)) {
+                value.compareTo(new BigDecimal("100")) > 0) {
+
             throw new IllegalArgumentException("Percentage cannot exceed 100");
         }
     }
+
 
     public int getDiscountId() {
         return discountId;

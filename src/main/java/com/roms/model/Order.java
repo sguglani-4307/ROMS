@@ -15,11 +15,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class Order {
-    private final int orderId;
+    private int orderId;
     private Integer dailyOrderNumber;
     private LocalDate orderDate;
+
     // Identifies the customer visit to which this order belongs.
     private final TableVisit visit;
+
     private OrderStatus status;
     private PaymentStatus paymentStatus;
     private final LocalDateTime createdAt;
@@ -27,8 +29,21 @@ public class Order {
     private LocalDateTime closedAt;
     private final List<OrderItem> items;
 
+    // Create a new order with a temporary ID.
+    public Order(TableVisit visit, LocalDateTime createdAt) {
+        this(TemporaryIds.next(), visit, createdAt);
+    }
 
-    public Order(int orderId, TableVisit visit, LocalDateTime createdAt) {
+    public Order(int orderId, TableVisit visit,
+                 LocalDateTime createdAt) {
+
+        this(orderId, visit, createdAt, false);
+    }
+
+    // Shared constructor used for both new orders and reconstruction of
+    // previously saved orders.
+    private Order(int orderId, TableVisit visit, LocalDateTime createdAt,
+                  boolean restoring) {
 
         // Every order must belong to a customer visit
         // and have a valid creation time.
@@ -37,13 +52,19 @@ public class Order {
         }
 
         // New orders cannot be created for closed visits.
-        if (!visit.isOpen()) {
+        // Existing orders belonging to closed visits can be restored.
+        if (!restoring && !visit.isOpen()) {
             throw new IllegalStateException("Cannot create an order for a closed visit");
         }
 
         // An order cannot be created before its visit began.
         if (createdAt.isBefore(visit.getOpenedAt())) {
-            throw new IllegalArgumentException("Order cannot be created before the visit began");
+            throw new IllegalArgumentException("Order cannot be created " +
+                    "before the visit began");
+        }
+
+        if (orderId == 0) {
+            throw new IllegalArgumentException("ID cannot be zero");
         }
 
         this.orderId = orderId;
@@ -64,7 +85,19 @@ public class Order {
         this.items = new ArrayList<>();
     }
 
+    // Replace the temporary ID with the permanent database ID.
+    public void assignGeneratedId(int generatedId) {
+
+        if (orderId >= 0 || generatedId <= 0) {
+            throw new IllegalStateException("Only a new object can receive a " +
+                    "positive generated ID");
+        }
+
+        this.orderId = generatedId;
+    }
+
     // Getters
+
     public int getOrderId() {
         return orderId;
     }
@@ -373,5 +406,36 @@ public class Order {
         // Record when the order was cancelled.
         this.closedAt = cancelledAt;
     }
+
+
+    // Reconstruct an existing order without repeating its original submission,
+    // preparation or payment operations.
+    public static Order restore(int orderId, TableVisit visit, LocalDateTime createdAt,
+            Integer dailyOrderNumber, LocalDate orderDate, OrderStatus status,
+            PaymentStatus paymentStatus, LocalDateTime submittedAt, LocalDateTime closedAt,
+            List<OrderItem> items) {
+
+        if (orderId <= 0 || status == null || paymentStatus == null) {
+
+            throw new IllegalArgumentException("Invalid saved order identity or status");
+        }
+
+        // Allow reconstruction of orders belonging to closed visits.
+        Order order = new Order(orderId, visit, createdAt, true);
+
+        // Restore the previously saved attributes.
+        order.dailyOrderNumber = dailyOrderNumber;
+        order.orderDate = orderDate;
+        order.status = status;
+        order.paymentStatus = paymentStatus;
+        order.submittedAt = submittedAt;
+        order.closedAt = closedAt;
+
+        // Restore all items belonging to the order.
+        order.items.addAll(List.copyOf(items));
+
+        return order;
+    }
+
 }
 

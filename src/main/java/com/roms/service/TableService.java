@@ -117,9 +117,9 @@ public class TableService {
             throw new IllegalArgumentException("Restaurant table cannot be null");
         }
 
-        // Prevent tables from having duplicate IDs.
-        if (tableRepository.existsById(table.getTableId())) {
-            throw new IllegalArgumentException("Table ID already exists");
+        // A newly created table must have a temporary ID.
+        if (table.getTableId() >= 0) {
+            throw new IllegalArgumentException("New table must have a temporary ID");
         }
 
         // Prevent two restaurant tables from having the same table number.
@@ -241,12 +241,7 @@ public class TableService {
 
     // -------- Open Customer Visit --------
 
-    public TableVisit openVisit(int visitId, int tableId) {
-
-        // Prevent customer visits from having duplicate IDs.
-        if (visitRepository.existsById(visitId)) {
-            throw new IllegalArgumentException("Customer visit ID already exists");
-        }
+    public TableVisit openVisit(int tableId) {
 
         // Retrieve the table at which customers will be seated.
         RestaurantTable table = getTableById(tableId);
@@ -267,7 +262,7 @@ public class TableService {
         table.setStatus(TableStatus.OCCUPIED);
 
         // Create a new customer visit using the current time.
-        TableVisit visit = new TableVisit(visitId, table, LocalDateTime.now());
+        TableVisit visit = new TableVisit(table, LocalDateTime.now());
 
         // Save the new customer visit.
         visitRepository.insert(visit);

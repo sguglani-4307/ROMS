@@ -144,9 +144,9 @@ public class MenuService {
         // Validate the menu item and its configuration
         validateMenuItem(item);
 
-        // Prevent the creation of menu items with duplicate IDs
-        if (menuItemRepository.existsById(item.getMenuItemId())) {
-            throw new IllegalArgumentException("Menu item ID already exists");
+        // A newly created menu item must have a temporary ID.
+        if (item.getMenuItemId() >= 0) {
+            throw new IllegalArgumentException("New menu item must have a temporary ID");
         }
 
         // Prevent the creation of menu items with duplicate names
@@ -401,9 +401,9 @@ public class MenuService {
             throw new IllegalArgumentException("Menu category cannot be null");
         }
 
-        // Prevent the creation of categories with duplicate IDs
-        if (menuCategoryRepository.existsById(category.getCategoryId())) {
-            throw new IllegalArgumentException("Menu category ID already exists");
+        // A newly created category must have a temporary ID.
+        if (category.getCategoryId() >= 0) {
+            throw new IllegalArgumentException("New category must have a temporary ID");
         }
 
         // Prevent the creation of categories with duplicate names
@@ -477,9 +477,10 @@ public class MenuService {
             throw new IllegalArgumentException("Customisation option cannot be null");
         }
 
-        // Prevent the creation of options with duplicate IDs
-        if (customisationOptionRepository.existsById(option.getOptionId())) {
-            throw new IllegalArgumentException("Customisation option ID already exists");
+        // A newly created customisation option must have a temporary ID.
+        if (option.getOptionId() >= 0) {
+            throw new IllegalArgumentException("New customisation option must " +
+                    "have a temporary ID");
         }
 
         // Prevent the creation of options with duplicate names

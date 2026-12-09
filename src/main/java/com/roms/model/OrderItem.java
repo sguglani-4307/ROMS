@@ -10,21 +10,36 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class OrderItem {
-    private final int orderItemID;
+    private int orderItemID;
     private final MenuItem menuItem;
     private int quantity;
     private final BigDecimal unitPrice;
     private final List<OrderItemCustomisation> selectedCustomisations;
     private final List<OrderComboSelection> comboSelections;
 
-    public OrderItem(int orderItemID, MenuItem menuItem, int quantity, BigDecimal unitPrice) {
+    // Create a new order item with a temporary ID.
+    public OrderItem(MenuItem menuItem, int quantity,
+                     BigDecimal unitPrice) {
 
-        if (menuItem == null || unitPrice == null || unitPrice.signum() < 0) {
+        this(TemporaryIds.next(), menuItem, quantity, unitPrice);
+    }
+
+    // Initialize an order item using the supplied ID.
+    public OrderItem(int orderItemID, MenuItem menuItem,
+                     int quantity, BigDecimal unitPrice) {
+
+        if (menuItem == null || unitPrice == null ||
+                unitPrice.signum() < 0) {
+
             throw new IllegalArgumentException("Invalid menu item or unit price");
         }
 
         if (quantity <= 0) {
             throw new IllegalArgumentException("Quantity must be greater than zero");
+        }
+
+        if (orderItemID == 0) {
+            throw new IllegalArgumentException("ID cannot be zero");
         }
 
         this.orderItemID = orderItemID;
@@ -34,6 +49,18 @@ public class OrderItem {
         this.selectedCustomisations = new ArrayList<>();
         this.comboSelections = new ArrayList<>();
     }
+
+    // Replace the temporary ID with the permanent database ID.
+    public void assignGeneratedId(int generatedId) {
+
+        if (orderItemID >= 0 || generatedId <= 0) {
+            throw new IllegalStateException("Only a new object can receive a " +
+                    "positive generated ID");
+        }
+
+        this.orderItemID = generatedId;
+    }
+
 
     public int getOrderItemID() {
         return orderItemID;
@@ -217,5 +244,26 @@ public class OrderItem {
     public BigDecimal calculateLineTotal() {
         return calculateUnitTotal().multiply(BigDecimal.valueOf(quantity));
     }
+
+    // Reconstruct an existing order item using its original charged price,
+    // customisations and combo selections.
+    public static OrderItem restore(int orderItemId, MenuItem menuItem, int quantity,
+            BigDecimal unitPrice, List<OrderItemCustomisation> customisations,
+            List<OrderComboSelection> selections) {
+
+        if (orderItemId <= 0) {
+            throw new IllegalArgumentException("Invalid saved order item ID");
+        }
+
+        OrderItem item = new OrderItem(orderItemId, menuItem, quantity, unitPrice);
+
+        // Restore the customer's original customisations and combo selections.
+        item.selectedCustomisations.addAll(List.copyOf(customisations));
+
+        item.comboSelections.addAll(List.copyOf(selections));
+
+        return item;
+    }
+
 }
 

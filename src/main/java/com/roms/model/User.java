@@ -3,13 +3,22 @@ package com.roms.model;
 import com.roms.enums.UserRole;
 
 public class User {
-    private final int userId;
+    private int userId;
     private String username;
     private String passwordHash;
     private String fullName;
     private UserRole role;
     private boolean active;
 
+    // Create a new user with a temporary ID.
+    public User(String username, String passwordHash, String fullName, UserRole role,
+                boolean active) {
+
+        this(TemporaryIds.next(), username, passwordHash,
+                fullName, role, active);
+    }
+
+    // Constructor also used to reconstruct existing users.
     public User(int userId, String username, String passwordHash, String fullName,
                 UserRole role, boolean active) {
 
@@ -17,6 +26,10 @@ public class User {
         validateText(passwordHash, "Password hash");
         validateText(fullName, "Full name");
         validateRole(role);
+
+        if (userId == 0) {
+            throw new IllegalArgumentException("ID cannot be zero");
+        }
 
         this.userId = userId;
         this.username = username;
@@ -26,13 +39,26 @@ public class User {
         this.active = active;
     }
 
+    // Replace the temporary ID with the permanent database ID.
+    public void assignGeneratedId(int generatedId) {
+
+        if (userId >= 0 || generatedId <= 0) {
+            throw new IllegalStateException("Only a new object can receive a " +
+                    "positive generated ID");
+        }
+
+        this.userId = generatedId;
+    }
+
     private void validateText(String value, String fieldName) {
+
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(fieldName + " cannot be null or blank");
         }
     }
 
     private void validateRole(UserRole role) {
+
         if (role == null) {
             throw new IllegalArgumentException("User role cannot be null");
         }

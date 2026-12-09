@@ -10,7 +10,7 @@ import java.util.List;
  */
 
 public class MenuItem {
-    private final int menuItemId;
+    private int menuItemId;
     private String name;
     private String description;
     private BigDecimal price;
@@ -19,15 +19,24 @@ public class MenuItem {
     private final List<CustomisationOption> customisations;
 
     // Menu item type is determined at creation and
-    // cannot be changed afterwards
+    // cannot be changed afterwards.
     private final boolean combo;
 
     private final List<ComboGroup> comboGroups;
 
+    // Create a new menu item with a temporary ID.
+    public MenuItem(String name, String description, BigDecimal price,
+                    MenuCategory category, boolean available, boolean combo) {
+
+        this(TemporaryIds.next(), name, description,
+                price, category, available, combo);
+    }
+
+    // Constructor also used to reconstruct existing menu items.
     public MenuItem(int menuItemId, String name, String description, BigDecimal price,
                     MenuCategory category, boolean available, boolean combo) {
 
-        if (name == null || name.isBlank()){
+        if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Menu item name cannot be blank");
         }
 
@@ -35,8 +44,12 @@ public class MenuItem {
             throw new IllegalArgumentException("Invalid menu price");
         }
 
-        if (category == null){
+        if (category == null) {
             throw new IllegalArgumentException("Menu item category cannot be null");
+        }
+
+        if (menuItemId == 0) {
+            throw new IllegalArgumentException("ID cannot be zero");
         }
 
         this.menuItemId = menuItemId;
@@ -48,6 +61,17 @@ public class MenuItem {
         this.combo = combo;
         this.customisations = new ArrayList<>();
         this.comboGroups = new ArrayList<>();
+    }
+
+    // Replace the temporary ID with the permanent database ID.
+    public void assignGeneratedId(int generatedId) {
+
+        if (menuItemId >= 0 || generatedId <= 0) {
+            throw new IllegalStateException("Only a new object can receive a " +
+                    "positive generated ID");
+        }
+
+        this.menuItemId = generatedId;
     }
 
     public int getMenuItemId() {

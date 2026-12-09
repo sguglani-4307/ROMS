@@ -7,7 +7,7 @@ import java.util.List;
 
 public class TableVisit {
 
-    private final int visitId;
+    private int visitId;
     private final RestaurantTable table;
     private final LocalDateTime openedAt;
 
@@ -15,12 +15,23 @@ public class TableVisit {
     private Discount discount;
     private Bill bill;
 
+    // Create a new customer visit with a temporary ID.
+    public TableVisit(RestaurantTable table, LocalDateTime openedAt) {
+
+        this(TemporaryIds.next(), table, openedAt);
+    }
+
+    // Initialize a visit using the supplied ID.
     public TableVisit(int visitId, RestaurantTable table, LocalDateTime openedAt) {
 
         // Every visit must belong to a table and
         // have a valid starting time.
         if (table == null || openedAt == null) {
             throw new IllegalArgumentException("Table and opening time cannot be null");
+        }
+
+        if (visitId == 0) {
+            throw new IllegalArgumentException("ID cannot be zero");
         }
 
         this.visitId = visitId;
@@ -33,6 +44,19 @@ public class TableVisit {
         this.discount = null;
         this.bill = null;
     }
+
+    // Replace the temporary ID with the permanent database ID.
+    public void assignGeneratedId(int generatedId) {
+
+        if (visitId >= 0 || generatedId <= 0) {
+            throw new IllegalStateException("Only a new object can receive a " +
+                    "positive generated ID");
+        }
+
+        this.visitId = generatedId;
+    }
+
+    // -------- Getters --------
 
     // -------- Getters --------
 
@@ -228,5 +252,26 @@ public class TableVisit {
         if (closedAt == null || closedAt.isBefore(openedAt)) {
             throw new IllegalArgumentException("Invalid visit closing time");
         }
+    }
+
+    // Reconstruct an existing customer visit using the information stored in the database
+    // without reopening the visit or recalculating its bill.
+    public static TableVisit restore(int visitId, RestaurantTable table,
+            LocalDateTime openedAt, LocalDateTime closedAt, Discount discount, Bill bill) {
+
+        if (visitId <= 0 || (closedAt != null && openedAt != null
+                && closedAt.isBefore(openedAt))) {
+
+            throw new IllegalArgumentException("Invalid saved visit");
+        }
+
+        TableVisit visit = new TableVisit(visitId, table, openedAt);
+
+        // Restore the previously saved attributes.
+        visit.closedAt = closedAt;
+        visit.discount = discount;
+        visit.bill = bill;
+
+        return visit;
     }
 }

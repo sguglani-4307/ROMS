@@ -66,9 +66,9 @@ public class DiscountService {
             throw new IllegalArgumentException("Discount cannot be null");
         }
 
-        // Prevent discounts from having duplicate IDs.
-        if (discountRepository.existsById(discount.getDiscountId())) {
-            throw new IllegalArgumentException("Discount ID already exists");
+        // A newly created discount must have a temporary ID.
+        if (discount.getDiscountId() >= 0) {
+            throw new IllegalArgumentException("New discount must have a temporary ID");
         }
 
         // Prevent discounts from having duplicate names.

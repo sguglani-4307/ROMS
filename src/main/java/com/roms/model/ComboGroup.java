@@ -8,19 +8,40 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class ComboGroup {
-    private final int groupId;
+    private int groupId;
     private String name;
     private final List<ComboChoice> choices;
 
+    // Create a new combo group with a temporary ID.
+    public ComboGroup(String name) {
+        this(TemporaryIds.next(), name);
+    }
+
+    // Constructor also used to reconstruct existing combo groups.
     public ComboGroup(int groupId, String name) {
 
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Name cannot be blank");
         }
 
+        if (groupId == 0) {
+            throw new IllegalArgumentException("ID cannot be zero");
+        }
+
         this.groupId = groupId;
         this.name = name;
         this.choices = new ArrayList<>();
+    }
+
+    // Replace the temporary ID with the permanent database ID.
+    public void assignGeneratedId(int generatedId) {
+
+        if (groupId >= 0 || generatedId <= 0) {
+            throw new IllegalStateException("Only a new object can receive a " +
+                    "positive generated ID");
+        }
+
+        this.groupId = generatedId;
     }
 
     public int getGroupId() {

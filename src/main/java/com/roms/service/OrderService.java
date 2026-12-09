@@ -127,8 +127,7 @@ public class OrderService {
         }
 
         // Reject the request if the item does not belong to this order.
-        throw new IllegalArgumentException(
-                "Order item does not exist in this order");
+        throw new IllegalArgumentException("Order item does not exist in this order");
     }
 
     // -------- Retrieve Combo Group --------
@@ -202,12 +201,7 @@ public class OrderService {
 
     // -------- Create Order --------
 
-    public Order createOrder(int orderId, int tableId) {
-
-        // Prevent the creation of orders with duplicate IDs.
-        if (orderRepository.existsById(orderId)) {
-            throw new IllegalArgumentException("Order ID already exists");
-        }
+    public Order createOrder(int tableId) {
 
         // Retrieve the table and verify that it exists.
         RestaurantTable table = getTableById(tableId);
@@ -229,7 +223,7 @@ public class OrderService {
         }
 
         // Create a new order belonging to the current visit.
-        Order order = new Order(orderId, visit, LocalDateTime.now());
+        Order order = new Order(visit, LocalDateTime.now());
 
         // Save the newly created order in the database.
         orderRepository.insert(order);
@@ -247,8 +241,7 @@ public class OrderService {
 
     // -------- Add Order Item --------
 
-    public void addOrderItem(
-            int orderId, int orderItemId, int menuItemId, int quantity) {
+    public void addOrderItem(int orderId, int menuItemId, int quantity) {
 
         // Retrieve the order to which the item will be added.
         Order order = getOrderById(orderId);
@@ -267,12 +260,7 @@ public class OrderService {
 
         // Create an order item using the current menu price.
         // The constructor also checks whether the quantity is valid.
-        OrderItem orderItem = new OrderItem(
-                orderItemId,
-                menuItem,
-                quantity,
-                menuItem.getPrice()
-        );
+        OrderItem orderItem = new OrderItem(menuItem, quantity, menuItem.getPrice());
 
         // Add the item to the order.
         // The Order class prevents duplicate order item IDs.
@@ -419,8 +407,8 @@ public class OrderService {
 
     // -------- Set Combo Selection --------
 
-    public void setComboSelection(
-            int orderId, int orderItemId, int selectionId, int groupId, int menuItemId) {
+    public void setComboSelection(int orderId, int orderItemId, int groupId,
+                                  int menuItemId) {
 
         // Retrieve the order and ensure it can still be modified.
         Order order = getOrderById(orderId);
@@ -432,7 +420,7 @@ public class OrderService {
         // Initially assume that the customer has not made a selection
         // from the requested combo group.
         OrderComboSelection existingSelection =
-                getExistingSelection(selectionId, groupId, orderItem);
+                getExistingSelection(groupId, orderItem);
 
         // If the customer selects the same menu item again,
         // keep the existing selection, price and customisations.
@@ -463,10 +451,7 @@ public class OrderService {
 
         // Create the new selection using the additional price assigned to this
         // particular combo choice.
-        OrderComboSelection newSelection = new OrderComboSelection(
-                selectionId,
-                group,
-                component,
+        OrderComboSelection newSelection = new OrderComboSelection(group, component,
                 choice.getAdditionalPrice());
 
         // If the customer already selected an item from this group,
@@ -485,33 +470,21 @@ public class OrderService {
     }
 
     // -------- Get Existing Selection --------
-    // Find the customer's existing selection for the requested combo group,
-    // Also ensure that the proposed selection ID is not being used by a
-    // selection from another group
+
+    // Find the customer's existing selection from the requested
+    // combo group. Return null if no selection has been made.
     private static OrderComboSelection getExistingSelection(
-            int selectionId, int groupId, OrderItem orderItem) {
+            int groupId, OrderItem orderItem) {
 
-        // Initially assume that no selection exists for the requested combo group
-        OrderComboSelection existingSelection = null;
+        for (OrderComboSelection existing :
+                orderItem.getComboSelections()) {
 
-        // Go through the customer's existing combo selections.
-        for (OrderComboSelection existing : orderItem.getComboSelections()) {
-
-            // Find out whether the customer has already selected an item from this group.
             if (existing.getGroup().getGroupId() == groupId) {
-
-                // Store the existing selection for the requested group
-                existingSelection = existing;
-
-            } else if (existing.getSelectionId() == selectionId) {
-
-                // Prevent selections from different groups from sharing
-                // the same selection ID.
-                throw new IllegalArgumentException(
-                        "Combo selection ID already exists");
+                return existing;
             }
         }
-        return existingSelection;
+
+        return null;
     }
 
     // -------- Remove Combo Selection --------
