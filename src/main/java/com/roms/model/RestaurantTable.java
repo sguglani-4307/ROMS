@@ -14,15 +14,13 @@ public class RestaurantTable {
     private TableStatus status;
 
     // Create a new restaurant table with a temporary ID.
-    public RestaurantTable(int tableNumber, int capacity,
-                           TableStatus status) {
+    public RestaurantTable(int tableNumber, int capacity, TableStatus status) {
 
         this(TemporaryIds.next(), tableNumber, capacity, status);
     }
 
     // Constructor also used to reconstruct existing tables.
-    public RestaurantTable(int tableId, int tableNumber,
-                           int capacity, TableStatus status) {
+    public RestaurantTable(int tableId, int tableNumber, int capacity, TableStatus status) {
 
         if (tableNumber <= 0 || capacity <= 0) {
             throw new IllegalArgumentException("Table number and capacity must be positive");
@@ -46,8 +44,7 @@ public class RestaurantTable {
     public void assignGeneratedId(int generatedId) {
 
         if (tableId >= 0 || generatedId <= 0) {
-            throw new IllegalStateException("Only a new object can receive a " +
-                    "positive generated ID");
+            throw new IllegalStateException("Only a new object can receive a " + "positive generated ID");
         }
 
         this.tableId = generatedId;
@@ -66,7 +63,7 @@ public class RestaurantTable {
     }
 
     public void setCapacity(int capacity) {
-        if(capacity <= 0){
+        if (capacity <= 0) {
             throw new IllegalArgumentException("Capacity must be greater than zero");
         }
         this.capacity = capacity;
@@ -77,7 +74,8 @@ public class RestaurantTable {
     }
 
     public void setStatus(TableStatus status) {
-        if(status == null){
+
+        if (status == null) {
             throw new IllegalArgumentException("Table status cannot be null");
         }
         this.status = status;

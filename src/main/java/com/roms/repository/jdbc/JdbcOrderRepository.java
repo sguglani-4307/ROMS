@@ -37,7 +37,6 @@ public class JdbcOrderRepository implements OrderRepository {
 
     private final CustomisationOptionRepository options = new JdbcCustomisationOptionRepository();
 
-
     /*
      * Retrieve the basic attributes of customer orders.
      *
@@ -46,14 +45,10 @@ public class JdbcOrderRepository implements OrderRepository {
      * tables associated with their customer visits.
      */
 
-    private static final String SELECT =
-            "SELECT o.order_id, o.visit_id, o.daily_order_number, " +
-                    "o.order_date, o.status, o.payment_status, o.created_at, " +
-                    "o.submitted_at, o.closed_at FROM customer_order o " +
-                    "JOIN table_visit v ON v.visit_id = o.visit_id";
-
-
-    // -------- Find Customer Orders --------
+    private static final String SELECT = "SELECT o.order_id, o.visit_id, o.daily_order_number, "
+            + "o.order_date, o.status, o.payment_status, o.created_at, "
+            + "o.submitted_at, o.closed_at FROM customer_order o "
+            + "JOIN table_visit v ON v.visit_id = o.visit_id";
 
     /*
      * Retrieve and reconstruct customer orders based on the
@@ -80,18 +75,15 @@ public class JdbcOrderRepository implements OrderRepository {
 
             Map<Integer, ComboGroup> groups = new HashMap<>();
 
-
             for (MenuItem item : menu.findAll()) {
 
                 menuMap.put(item.getMenuItemId(), item);
-
 
                 for (ComboGroup group : item.getComboGroups()) {
 
                     groups.put(group.getGroupId(), group);
                 }
             }
-
 
             // Associate each customer visit ID with its
             // corresponding TableVisit object.
@@ -103,7 +95,6 @@ public class JdbcOrderRepository implements OrderRepository {
                 visitMap.put(visit.getVisitId(), visit);
             }
 
-
             // Associate each customisation option ID with its
             // corresponding CustomisationOption object.
 
@@ -113,7 +104,6 @@ public class JdbcOrderRepository implements OrderRepository {
 
                 optionMap.put(option.getOptionId(), option);
             }
-
 
             /*
              * A record allows us to temporarily store the attributes
@@ -137,17 +127,13 @@ public class JdbcOrderRepository implements OrderRepository {
                     PaymentStatus payment,
                     LocalDateTime created,
                     LocalDateTime submitted,
-                    LocalDateTime closed
-            ) {}
-
+                    LocalDateTime closed) {}
 
             // Retrieve the basic attributes of the customer orders
             // that satisfy the supplied conditions.
 
             List<Header> headers = JdbcSupport.query(
-
                     SELECT + where + " ORDER BY o.order_id",
-
                     r -> new Header(
                             r.getInt("order_id"),
                             r.getInt("visit_id"),
@@ -157,14 +143,12 @@ public class JdbcOrderRepository implements OrderRepository {
                             PaymentStatus.valueOf(r.getString("payment_status")),
                             r.getObject("created_at", LocalDateTime.class),
                             r.getObject("submitted_at", LocalDateTime.class),
-                            r.getObject("closed_at", LocalDateTime.class)
-                    ), args);
-
+                            r.getObject("closed_at", LocalDateTime.class)),
+                    args);
 
             // Stores the completely reconstructed customer orders.
 
             List<Order> result = new ArrayList<>();
-
 
             // Retrieve the items associated with each order and
             // reconstruct the order using its originally stored
@@ -182,17 +166,12 @@ public class JdbcOrderRepository implements OrderRepository {
                         h.payment(),
                         h.submitted(),
                         h.closed(),
-                        loadItems(h.id(), menuMap, groups, optionMap))
-                );
+                        loadItems(h.id(), menuMap, groups, optionMap)));
             }
-
 
             return result;
         });
     }
-
-
-    // -------- Load Order Items --------
 
     /*
      * Reconstruct all the order items belonging to the
@@ -212,38 +191,22 @@ public class JdbcOrderRepository implements OrderRepository {
             Map<Integer, ComboGroup> groups,
             Map<Integer, CustomisationOption> optionMap) {
 
-
         // Temporarily stores the basic attributes of an order item.
 
-        record ItemRow(
-                int id,
-                int menuId,
-                int quantity,
-                java.math.BigDecimal price
-        ) {}
-
+        record ItemRow(int id, int menuId, int quantity, java.math.BigDecimal price) {}
 
         // Retrieve all the order items associated with the
         // supplied order ID, including their original unit prices.
 
         List<ItemRow> rows = JdbcSupport.query(
-
-                "SELECT order_item_id, menu_item_id, quantity, unit_price " +
-                        "FROM order_item WHERE order_id = ? ORDER BY order_item_id",
-
-                r -> new ItemRow(
-                        r.getInt(1),
-                        r.getInt(2),
-                        r.getInt(3),
-                        r.getBigDecimal(4)
-                ), orderId
-        );
-
+                "SELECT order_item_id, menu_item_id, quantity, unit_price "
+                        + "FROM order_item WHERE order_id = ? ORDER BY order_item_id",
+                r -> new ItemRow(r.getInt(1), r.getInt(2), r.getInt(3), r.getBigDecimal(4)),
+                orderId);
 
         // Stores the completely reconstructed order items.
 
         List<OrderItem> items = new ArrayList<>();
-
 
         for (ItemRow row : rows) {
 
@@ -253,43 +216,26 @@ public class JdbcOrderRepository implements OrderRepository {
             // false indicates that we need to retrieve records
             // from the order_item_customisation table.
 
-            List<OrderItemCustomisation> customisations =
-                    loadCustomisations(false, row.id(), optionMap);
-
+            List<OrderItemCustomisation> customisations = loadCustomisations(false, row.id(), optionMap);
 
             // Temporarily stores the attributes of a combo selection.
 
-            record SelectionRow(
-                    int id,
-                    int groupId,
-                    int menuId,
-                    java.math.BigDecimal price
-            ) {}
-
+            record SelectionRow(int id, int groupId, int menuId, java.math.BigDecimal price) {}
 
             // Retrieve the combo selections belonging to the
             // current order item, including the additional prices
             // originally charged for those selections.
 
             List<SelectionRow> selections = JdbcSupport.query(
-
-                    "SELECT selection_id, group_id, menu_item_id, additional_price " +
-                            "FROM order_combo_selection WHERE order_item_id = ? " +
-                            "ORDER BY selection_id",
-
-                    r -> new SelectionRow(
-                            r.getInt(1),
-                            r.getInt(2),
-                            r.getInt(3),
-                            r.getBigDecimal(4)
-                    ), row.id()
-            );
-
+                    "SELECT selection_id, group_id, menu_item_id, additional_price "
+                            + "FROM order_combo_selection WHERE order_item_id = ? "
+                            + "ORDER BY selection_id",
+                    r -> new SelectionRow(r.getInt(1), r.getInt(2), r.getInt(3), r.getBigDecimal(4)),
+                    row.id());
 
             // Stores the completely reconstructed combo selections.
 
             List<OrderComboSelection> restored = new ArrayList<>();
-
 
             for (SelectionRow s : selections) {
 
@@ -299,37 +245,23 @@ public class JdbcOrderRepository implements OrderRepository {
                 // true indicates that the customisations need to be
                 // retrieved from the order_combo_customisation table.
 
-                restored.add(
-                        OrderComboSelection.restore(
-                                s.id(),
-                                groups.get(s.groupId()),
-                                menuMap.get(s.menuId()),
-                                s.price(),
-                                loadCustomisations(true, s.id(), optionMap)
-                        )
-                );
+                restored.add(OrderComboSelection.restore(
+                        s.id(),
+                        groups.get(s.groupId()),
+                        menuMap.get(s.menuId()),
+                        s.price(),
+                        loadCustomisations(true, s.id(), optionMap)));
             }
-
 
             // Reconstruct the order item using its original unit
             // price, quantity, customisations and combo selections.
 
             items.add(OrderItem.restore(
-                    row.id(),
-                    menuMap.get(row.menuId()),
-                    row.quantity(),
-                    row.price(),
-                    customisations,
-                    restored)
-            );
+                    row.id(), menuMap.get(row.menuId()), row.quantity(), row.price(), customisations, restored));
         }
-
 
         return items;
     }
-
-
-    // -------- Load Selected Customisations --------
 
     /*
      * Retrieve the customisation options associated with either
@@ -343,35 +275,25 @@ public class JdbcOrderRepository implements OrderRepository {
      */
 
     private List<OrderItemCustomisation> loadCustomisations(
-            boolean combo,
-            int id,
-            Map<Integer, CustomisationOption> optionMap) {
-
+            boolean combo, int id, Map<Integer, CustomisationOption> optionMap) {
 
         // Determine the SQL statement to be executed based on
         // whether the customisations belong to an order item
         // or a combo selection.
 
-        String sql = combo ? "SELECT option_id, charged_price FROM order_combo_customisation " +
-                "WHERE selection_id = ?"
-
-                : "SELECT option_id, charged_price FROM order_item_customisation " +
-                "WHERE order_item_id = ?";
-
+        String sql = combo
+                ? "SELECT option_id, charged_price FROM order_combo_customisation " + "WHERE selection_id = ?"
+                : "SELECT option_id, charged_price FROM order_item_customisation " + "WHERE order_item_id = ?";
 
         // Reconstruct the selected customisations using their
         // originally charged prices instead of the current
         // additional prices of their customisation options.
 
-        return JdbcSupport.query(sql,
-                r -> new OrderItemCustomisation(
-                        optionMap.get(r.getInt("option_id")),
-                        r.getBigDecimal("charged_price")), id
-        );
+        return JdbcSupport.query(
+                sql,
+                r -> new OrderItemCustomisation(optionMap.get(r.getInt("option_id")), r.getBigDecimal("charged_price")),
+                id);
     }
-
-
-    // -------- Find Customer Order By ID --------
 
     // Retrieve the customer order associated with the supplied ID.
     // Return an empty Optional if the order does not exist.
@@ -382,9 +304,6 @@ public class JdbcOrderRepository implements OrderRepository {
         return find(" WHERE o.order_id = ?", id).stream().findFirst();
     }
 
-
-    // -------- Find All Customer Orders --------
-
     // Retrieve all customer orders regardless of their status.
 
     @Override
@@ -392,9 +311,6 @@ public class JdbcOrderRepository implements OrderRepository {
 
         return find("");
     }
-
-
-    // -------- Find All Open Customer Orders --------
 
     // Retrieve orders that have not been closed or cancelled.
 
@@ -404,9 +320,6 @@ public class JdbcOrderRepository implements OrderRepository {
         return find(" WHERE o.closed_at IS NULL AND o.status <> 'CANCELLED'");
     }
 
-
-    // -------- Find Customer Orders By Status --------
-
     // Retrieve all customer orders that have the supplied status.
 
     @Override
@@ -414,9 +327,6 @@ public class JdbcOrderRepository implements OrderRepository {
 
         return find(" WHERE o.status = ?", status.name());
     }
-
-
-    // -------- Find Customer Orders By Table ID --------
 
     /*
      * Retrieve all customer orders associated with the supplied
@@ -432,9 +342,6 @@ public class JdbcOrderRepository implements OrderRepository {
         return find(" WHERE v.table_id = ?", id);
     }
 
-
-    // -------- Find Customer Orders By Visit ID --------
-
     // Retrieve all customer orders belonging to a particular
     // customer visit regardless of their status.
 
@@ -444,9 +351,6 @@ public class JdbcOrderRepository implements OrderRepository {
         return find(" WHERE o.visit_id = ?", id);
     }
 
-
-    // -------- Find Customer Orders By Order Date --------
-
     // Retrieve all customer orders that have the supplied order date.
 
     @Override
@@ -454,9 +358,6 @@ public class JdbcOrderRepository implements OrderRepository {
 
         return find(" WHERE o.order_date = ?", date);
     }
-
-
-    // -------- Exists By ID --------
 
     // Determine whether a customer order with the supplied
     // ID exists within the database.
@@ -466,9 +367,6 @@ public class JdbcOrderRepository implements OrderRepository {
 
         return JdbcSupport.exists("SELECT 1 FROM customer_order WHERE order_id = ?", id);
     }
-
-
-    // -------- Exists Draft Order By Visit ID --------
 
     /*
      * Determine whether the supplied customer visit is already
@@ -480,13 +378,8 @@ public class JdbcOrderRepository implements OrderRepository {
     @Override
     public boolean existsDraftOrderByVisitId(int id) {
 
-        return JdbcSupport.exists(
-                "SELECT 1 FROM customer_order " +
-                        "WHERE visit_id = ? AND status = 'DRAFT'", id);
+        return JdbcSupport.exists("SELECT 1 FROM customer_order " + "WHERE visit_id = ? AND status = 'DRAFT'", id);
     }
-
-
-    // -------- Get Next Daily Order Number --------
 
     /*
      * Determine the next daily order number to be assigned
@@ -509,7 +402,6 @@ public class JdbcOrderRepository implements OrderRepository {
 
         Objects.requireNonNull(date, "Order date");
 
-
         /*
          * Multiple transactions may attempt to retrieve the same
          * daily order number when submitting orders concurrently.
@@ -521,13 +413,12 @@ public class JdbcOrderRepository implements OrderRepository {
          * if a conflict occurs.
          */
 
-        return JdbcSupport.one("SELECT COALESCE(MAX(daily_order_number), 0) + 1 " +
-                        "FROM customer_order WHERE order_date = ?",
-                r -> r.getInt(1), date).orElseThrow();
+        return JdbcSupport.one(
+                        "SELECT COALESCE(MAX(daily_order_number), 0) + 1 " + "FROM customer_order WHERE order_date = ?",
+                        r -> r.getInt(1),
+                        date)
+                .orElseThrow();
     }
-
-
-    // -------- Insert Customer Order --------
 
     /*
      * Insert a newly created customer order along with its
@@ -542,23 +433,18 @@ public class JdbcOrderRepository implements OrderRepository {
 
         JdbcSupport.requireNew(order.getOrderId());
 
-
         // Prevent inserting a newly created order that is
         // not an unpaid draft.
 
-        if (order.getStatus() != OrderStatus.DRAFT ||
-                order.getPaymentStatus() != PaymentStatus.UNPAID) {
+        if (order.getStatus() != OrderStatus.DRAFT || order.getPaymentStatus() != PaymentStatus.UNPAID) {
 
             throw new RepositoryException("New order must be an unpaid draft");
         }
 
-
         TransactionManager.inTransaction(() -> {
-
             int visitId = order.getVisit().getVisitId();
 
             JdbcSupport.requireSaved(visitId);
-
 
             /*
              * Retrieve the current state of the customer visit
@@ -570,18 +456,10 @@ public class JdbcOrderRepository implements OrderRepository {
              */
 
             boolean open = JdbcSupport.one(
-
-                    "SELECT closed_at IS NULL FROM table_visit " +
-                            "WHERE visit_id = ? FOR UPDATE",
-
-                    r -> r.getBoolean(1),
-
-                    visitId
-
-            ).orElseThrow(
-                    () -> new RepositoryException("Visit not found")
-            );
-
+                            "SELECT closed_at IS NULL FROM table_visit " + "WHERE visit_id = ? FOR UPDATE",
+                            r -> r.getBoolean(1),
+                            visitId)
+                    .orElseThrow(() -> new RepositoryException("Visit not found"));
 
             // Prevent creating an order for a closed customer visit.
 
@@ -590,28 +468,21 @@ public class JdbcOrderRepository implements OrderRepository {
                 throw new RepositoryException("Visit is closed");
             }
 
-
             // Insert the basic attributes of the order and
             // retrieve the permanent ID generated by MySQL.
 
             int id = JdbcSupport.insert(
-
-                    "INSERT INTO customer_order " +
-                            "(visit_id, status, payment_status, created_at) " +
-                            "VALUES (?, ?, ?, ?)",
-
+                    "INSERT INTO customer_order " + "(visit_id, status, payment_status, created_at) "
+                            + "VALUES (?, ?, ?, ?)",
                     visitId,
                     order.getStatus().name(),
                     order.getPaymentStatus().name(),
-                    order.getCreatedAt()
-            );
-
+                    order.getCreatedAt());
 
             // Save the order items and their configurations
             // using the generated order ID.
 
             saveItems(order, id);
-
 
             // Replace the temporary ID only after the
             // successful completion of the transaction.
@@ -619,9 +490,6 @@ public class JdbcOrderRepository implements OrderRepository {
             TransactionManager.afterCommit(() -> order.assignGeneratedId(id));
         });
     }
-
-
-    // -------- Update Customer Order --------
 
     /*
      * Save changes made to an existing customer order.
@@ -640,18 +508,12 @@ public class JdbcOrderRepository implements OrderRepository {
         JdbcSupport.requireSaved(order.getOrderId());
 
         TransactionManager.inTransaction(() -> {
-
             int id = order.getOrderId();
-
 
             // Temporarily stores the current status of the order
             // and whether or not it has already been closed.
 
-            record State(
-                    OrderStatus status,
-                    boolean closed
-            ) {}
-
+            record State(OrderStatus status, boolean closed) {}
 
             /*
              * Retrieve the current state of the order from the
@@ -664,22 +526,12 @@ public class JdbcOrderRepository implements OrderRepository {
              */
 
             State state = JdbcSupport.one(
-
-                    "SELECT status, closed_at IS NOT NULL FROM customer_order " +
-                            "WHERE order_id = ? AND visit_id = ? FOR UPDATE",
-
-                    r -> new State(
-                            OrderStatus.valueOf(r.getString(1)),
-                            r.getBoolean(2)
-                    ),
-
-                    id,
-                    order.getVisit().getVisitId()
-
-            ).orElseThrow(
-                    () -> new RepositoryException("Order not found")
-            );
-
+                            "SELECT status, closed_at IS NOT NULL FROM customer_order "
+                                    + "WHERE order_id = ? AND visit_id = ? FOR UPDATE",
+                            r -> new State(OrderStatus.valueOf(r.getString(1)), r.getBoolean(2)),
+                            id,
+                            order.getVisit().getVisitId())
+                    .orElseThrow(() -> new RepositoryException("Order not found"));
 
             // Prevent modifying an order that has already
             // been closed in the database.
@@ -689,43 +541,40 @@ public class JdbcOrderRepository implements OrderRepository {
                 throw new RepositoryException("Order already closed");
             }
 
-
             /*
-             * Save the food configuration only if the order was
-             * stored as a draft before the current modification.
+             * Save the food configuration if the order was previously
+             * stored as a draft or if it is an existing pending order
+             * whose food configuration is being modified.
              *
-             * This also allows us to save the final food
-             * configuration when a draft order is submitted.
+             * Pending orders can still be modified before the kitchen
+             * staff begins preparing them.
+             *
+             * Once preparation has begun, changes to the order's
+             * status should not result in changes to food configuration
+             *
              */
-
-            if (state.status() == OrderStatus.DRAFT) {
+            if (state.status() == OrderStatus.DRAFT
+                    || (state.status() == OrderStatus.PENDING && order.getStatus() == OrderStatus.PENDING)) {
 
                 saveItems(order, id);
             }
-
 
             // Update the attributes associated with the order's
             // submission, preparation, payment and closure.
 
             JdbcSupport.update(
-
-                    "UPDATE customer_order SET daily_order_number = ?, " +
-                            "order_date = ?, status = ?, payment_status = ?, " +
-                            "submitted_at = ?, closed_at = ? WHERE order_id = ?",
-
+                    "UPDATE customer_order SET daily_order_number = ?, "
+                            + "order_date = ?, status = ?, payment_status = ?, "
+                            + "submitted_at = ?, closed_at = ? WHERE order_id = ?",
                     order.getDailyOrderNumber(),
                     order.getOrderDate(),
                     order.getStatus().name(),
                     order.getPaymentStatus().name(),
                     order.getSubmittedAt(),
                     order.getClosedAt(),
-                    id
-            );
+                    id);
         });
     }
-
-
-    // -------- Save Order Items --------
 
     /*
      * Compare the order items currently belonging to the
@@ -747,26 +596,18 @@ public class JdbcOrderRepository implements OrderRepository {
         Map<Integer, Integer> old = new HashMap<>();
 
         JdbcSupport.query(
-
-                "SELECT order_item_id, menu_item_id FROM order_item " +
-                        "WHERE order_id = ?",
-
+                "SELECT order_item_id, menu_item_id FROM order_item " + "WHERE order_id = ?",
                 r -> {
-
                     old.put(r.getInt(1), r.getInt(2));
 
                     return true;
                 },
-
-                orderId
-        );
-
+                orderId);
 
         // Keep track of the existing order items that are
         // still present within the supplied order.
 
         Set<Integer> kept = new HashSet<>();
-
 
         for (OrderItem item : order.getItems()) {
 
@@ -777,19 +618,15 @@ public class JdbcOrderRepository implements OrderRepository {
 
             int id = item.getOrderItemID();
 
-
             // Ensure that an existing order item belongs to
             // the supplied order, references its original menu
             // item and has not been included multiple times.
 
-            if (id > 0 &&
-                    (!Objects.equals(old.get(id), item.getMenuItem().getMenuItemId())
-                            || !kept.add(id))) {
+            if (id > 0 && (!Objects.equals(old.get(id), item.getMenuItem().getMenuItemId()) || !kept.add(id))) {
 
                 throw new RepositoryException("Invalid existing order item");
             }
         }
-
 
         /*
          * Remove order items that are no longer part of the order.
@@ -803,15 +640,9 @@ public class JdbcOrderRepository implements OrderRepository {
 
             if (!kept.contains(id)) {
 
-                JdbcSupport.update(
-                        "DELETE FROM order_item " +
-                                "WHERE order_item_id = ? AND order_id = ?",
-                        id,
-                        orderId
-                );
+                JdbcSupport.update("DELETE FROM order_item " + "WHERE order_item_id = ? AND order_id = ?", id, orderId);
             }
         }
-
 
         // Insert newly created order items and update those
         // that already exist in the database.
@@ -820,32 +651,23 @@ public class JdbcOrderRepository implements OrderRepository {
 
             int id = item.getOrderItemID();
 
-
             // A negative ID represents an order item that has
             // not yet been saved to the database.
 
             if (id < 0) {
 
                 int generated = JdbcSupport.insert(
-
-                        "INSERT INTO order_item " +
-                                "(order_id, menu_item_id, quantity, unit_price) " +
-                                "VALUES (?, ?, ?, ?)",
-
+                        "INSERT INTO order_item " + "(order_id, menu_item_id, quantity, unit_price) "
+                                + "VALUES (?, ?, ?, ?)",
                         orderId,
                         item.getMenuItem().getMenuItemId(),
                         item.getQuantity(),
-                        item.getUnitPrice()
-                );
-
+                        item.getUnitPrice());
 
                 // Replace the temporary ID only after the
                 // successful completion of the transaction.
 
-                TransactionManager.afterCommit(
-                        () -> item.assignGeneratedId(generated)
-                );
-
+                TransactionManager.afterCommit(() -> item.assignGeneratedId(generated));
 
                 // Use the generated ID when saving the records
                 // belonging to the order item since the model
@@ -860,31 +682,22 @@ public class JdbcOrderRepository implements OrderRepository {
                 // or its associated menu item.
 
                 JdbcSupport.update(
-
-                        "UPDATE order_item SET quantity = ? " +
-                                "WHERE order_item_id = ? AND order_id = ?",
-
+                        "UPDATE order_item SET quantity = ? " + "WHERE order_item_id = ? AND order_id = ?",
                         item.getQuantity(),
                         id,
-                        orderId
-                );
+                        orderId);
             }
-
 
             // Save the customisations directly associated with
             // the order item.
 
             saveCustomisations(false, id, item.getSelectedCustomisations());
 
-
             // Save the combo selections associated with the order item.
 
             saveSelections(item, id);
         }
     }
-
-
-    // -------- Save Order Combo Selections --------
 
     /*
      * Compare the combo selections currently associated with
@@ -906,52 +719,32 @@ public class JdbcOrderRepository implements OrderRepository {
          * combo selection.
          */
 
-        record Choice(
-                int groupId,
-                int menuId
-        ) {}
-
+        record Choice(int groupId, int menuId) {}
 
         // Associate each existing selection ID with its
         // corresponding combo group and menu item IDs.
 
         Map<Integer, Choice> old = new HashMap<>();
 
-
         JdbcSupport.query(
-
-                "SELECT selection_id, group_id, menu_item_id " +
-                        "FROM order_combo_selection WHERE order_item_id = ?",
-
+                "SELECT selection_id, group_id, menu_item_id " + "FROM order_combo_selection WHERE order_item_id = ?",
                 r -> {
-
-                    old.put(
-                            r.getInt(1),
-                            new Choice(
-                                    r.getInt(2),
-                                    r.getInt(3)
-                            )
-                    );
+                    old.put(r.getInt(1), new Choice(r.getInt(2), r.getInt(3)));
 
                     return true;
                 },
-
-                itemId
-        );
-
+                itemId);
 
         // Keep track of the existing combo selections that
         // are still associated with the supplied order item.
 
         Set<Integer> kept = new HashSet<>();
 
-
         for (OrderComboSelection selection : item.getComboSelections()) {
 
             int groupId = selection.getGroup().getGroupId();
 
             int menuId = selection.getMenuItem().getMenuItemId();
-
 
             // Ensure that the combo group and menu item
             // associated with the selection have already
@@ -961,9 +754,7 @@ public class JdbcOrderRepository implements OrderRepository {
 
             JdbcSupport.requireSaved(menuId);
 
-
             int id = selection.getSelectionId();
-
 
             /*
              * Ensure that an existing selection belongs to the
@@ -972,14 +763,11 @@ public class JdbcOrderRepository implements OrderRepository {
              * multiple times.
              */
 
-            if (id > 0 &&
-                    (!Objects.equals(old.get(id), new Choice(groupId, menuId))
-                            || !kept.add(id))) {
+            if (id > 0 && (!Objects.equals(old.get(id), new Choice(groupId, menuId)) || !kept.add(id))) {
 
                 throw new RepositoryException("Invalid existing combo selection");
             }
         }
-
 
         /*
          * Remove selections that are no longer part of the order
@@ -995,14 +783,11 @@ public class JdbcOrderRepository implements OrderRepository {
             if (!kept.contains(id)) {
 
                 JdbcSupport.update(
-                        "DELETE FROM order_combo_selection " +
-                                "WHERE selection_id = ? AND order_item_id = ?",
+                        "DELETE FROM order_combo_selection " + "WHERE selection_id = ? AND order_item_id = ?",
                         id,
-                        itemId
-                );
+                        itemId);
             }
         }
-
 
         // Insert newly created combo selections and retain
         // the selections that already exist in the database.
@@ -1011,39 +796,30 @@ public class JdbcOrderRepository implements OrderRepository {
 
             int id = selection.getSelectionId();
 
-
             if (id < 0) {
 
                 // Insert the newly created combo selection using
                 // the additional price charged for the selection.
 
                 int generated = JdbcSupport.insert(
-
-                        "INSERT INTO order_combo_selection " +
-                                "(order_item_id, group_id, menu_item_id, additional_price) " +
-                                "VALUES (?, ?, ?, ?)",
-
+                        "INSERT INTO order_combo_selection "
+                                + "(order_item_id, group_id, menu_item_id, additional_price) "
+                                + "VALUES (?, ?, ?, ?)",
                         itemId,
                         selection.getGroup().getGroupId(),
                         selection.getMenuItem().getMenuItemId(),
-                        selection.getAdditionalPrice()
-                );
-
+                        selection.getAdditionalPrice());
 
                 // Replace the temporary ID only after the
                 // successful completion of the transaction.
 
-                TransactionManager.afterCommit(
-                        () -> selection.assignGeneratedId(generated)
-                );
-
+                TransactionManager.afterCommit(() -> selection.assignGeneratedId(generated));
 
                 // Use the generated ID to save the customisations
                 // belonging to the newly created combo selection.
 
                 id = generated;
             }
-
 
             /*
              * Existing combo selections do not need to have
@@ -1057,9 +833,6 @@ public class JdbcOrderRepository implements OrderRepository {
             saveCustomisations(true, id, selection.getSelectedCustomisations());
         }
     }
-
-
-    // -------- Save Selected Customisations --------
 
     /*
      * Save the selected customisation options belonging to
@@ -1076,11 +849,7 @@ public class JdbcOrderRepository implements OrderRepository {
      * on the customisations currently belonging to the object.
      */
 
-    private void saveCustomisations(
-            boolean combo,
-            int id,
-            List<OrderItemCustomisation> customisations) {
-
+    private void saveCustomisations(boolean combo, int id, List<OrderItemCustomisation> customisations) {
 
         // Determine which table needs to be modified.
         //
@@ -1089,15 +858,12 @@ public class JdbcOrderRepository implements OrderRepository {
 
         String table = combo ? "order_combo_customisation" : "order_item_customisation";
 
-
         String column = combo ? "selection_id" : "order_item_id";
-
 
         // Remove the existing associations between the parent
         // record and its selected customisation options.
 
         JdbcSupport.update("DELETE FROM " + table + " WHERE " + column + " = ?", id);
-
 
         // Recreate the associations using the customisations
         // currently belonging to the order item or combo selection.
@@ -1109,16 +875,14 @@ public class JdbcOrderRepository implements OrderRepository {
 
             JdbcSupport.requireSaved(c.getOption().getOptionId());
 
-
             // Store the originally charged price instead of the
             // current additional price of the customisation option.
 
             JdbcSupport.update(
-                    "INSERT INTO " + table +
-                            " (" + column + ", option_id, charged_price) " +
-                            "VALUES (?, ?, ?)",
-                    id, c.getOption().getOptionId(), c.getChargedPrice()
-            );
+                    "INSERT INTO " + table + " (" + column + ", option_id, charged_price) " + "VALUES (?, ?, ?)",
+                    id,
+                    c.getOption().getOptionId(),
+                    c.getChargedPrice());
         }
     }
 }

@@ -1,184 +1,177 @@
 package com.roms.service;
 
 import com.roms.model.*;
+import com.roms.enums.UserRole;
 import com.roms.repository.*;
+import com.roms.database.TransactionManager;
 
 import java.util.List;
 
 public class DiscountService {
+
+    private final AuthenticationService authenticationService;
 
     private final DiscountRepository discountRepository;
     private final TableVisitRepository visitRepository;
 
     public DiscountService(
             DiscountRepository discountRepository,
-            TableVisitRepository visitRepository) {
+            TableVisitRepository visitRepository,
+            AuthenticationService authenticationService) {
 
         this.discountRepository = discountRepository;
         this.visitRepository = visitRepository;
+        this.authenticationService = java.util.Objects.requireNonNull(authenticationService);
     }
 
-    /*
-        ==============================
-          DISCOUNT RETRIEVAL
-        ==============================
-    */
+    // DISCOUNT RETRIEVAL
 
-    // -------- Get Discount By ID --------
-
+    // Allows waiters and managers to look up discounts.
     public Discount getDiscountById(int discountId) {
 
-        // Retrieve the discount and verify that it exists.
-        return discountRepository.findById(discountId).orElseThrow(
-                () -> new IllegalArgumentException("Discount does not exist"));
+        requireDiscountAccess();
+
+        return discountRepository
+                .findById(discountId)
+                .orElseThrow(() -> new IllegalArgumentException("Discount does not exist"));
     }
 
-    // -------- Get All Discounts --------
-
+    // Lists all discounts for managers, both active and inactive.
     public List<Discount> getAllDiscounts() {
 
-        // Retrieve all registered discounts, including inactive discounts.
-        return discountRepository.findAll();
+        authenticationService.requireManager();
 
+        return discountRepository.findAll();
     }
 
-    // -------- Get Active Discounts --------
-
+    // Returns discounts available to be applied to a customer’s visit.
     public List<Discount> getActiveDiscounts() {
 
-        // Retrieve discounts that can currently be applied to customer visits.
+        requireDiscountAccess();
+
         return discountRepository.findAllActive();
     }
 
+    // DISCOUNT MANAGEMENT
 
-    /*
-        ==============================
-            DISCOUNT MANAGEMENT
-        ==============================
-    */
-
-    // -------- Add Discount --------
-
+    // Lets a manager add a discount to the system with a unique name.
     public void addDiscount(Discount discount) {
 
-        // Ensure that a discount object has been provided.
+        authenticationService.requireManager();
+
         if (discount == null) {
             throw new IllegalArgumentException("Discount cannot be null");
         }
 
-        // A newly created discount must have a temporary ID.
         if (discount.getDiscountId() >= 0) {
             throw new IllegalArgumentException("New discount must have a temporary ID");
         }
 
-        // Prevent discounts from having duplicate names.
         if (discountRepository.existsByName(discount.getName())) {
             throw new IllegalArgumentException("Discount name already exists");
         }
 
-        // Persist the newly created discount.
         discountRepository.insert(discount);
     }
 
-    // -------- Update Discount --------
-
+    // Lets a manager change a discount on the system.
     public void updateDiscount(Discount discount) {
 
-        // Ensure that a discount object has been provided.
+        authenticationService.requireManager();
+
         if (discount == null) {
             throw new IllegalArgumentException("Discount cannot be null");
         }
 
-        // Retrieve the original discount from the database.
         Discount existingDiscount = getDiscountById(discount.getDiscountId());
 
-        // Determine whether the proposed name differs from the existing name.
-        boolean hasNameChanged =
-                !(existingDiscount.getName().trim()
-                        .equalsIgnoreCase(discount.getName().trim()));
+        boolean hasNameChanged = !(existingDiscount
+                .getName()
+                .trim()
+                .equalsIgnoreCase(discount.getName().trim()));
 
-        // Only perform duplicate-name validation if the discount name has changed.
+        // Capitalization and surrounding whitespace are ignored in the name comparison. To
+        // prevent the discount from matching itself, duplicate names are checked only when the
+        // name changes.
         if (hasNameChanged) {
             if (discountRepository.existsByName(discount.getName())) {
                 throw new IllegalArgumentException("Discount name already exists");
             }
         }
 
-        // Persist the updated discount.
         discountRepository.update(discount);
     }
 
-    // -------- Remove Discount --------
-
+    // Disables discount, making it inactive, but is still present in database.
     public void removeDiscount(int discountId) {
 
-        // Retrieve the discount and verify that it exists.
+        authenticationService.requireManager();
+
         Discount discount = getDiscountById(discountId);
 
-        // Deactivate the discount instead of deleting it
-        // to preserve historical billing information.
         discount.setActive(false);
 
-        // Persist the updated discount.
         discountRepository.update(discount);
     }
 
+    // VISIT DISCOUNT MANAGEMENT
 
-    /*
-        ==============================
-            VISIT DISCOUNT MANAGEMENT
-        ==============================
-    */
-
-    // -------- Apply Discount --------
-
+    // Applies active discount to the visit.
     public void applyDiscount(int visitId, int discountId) {
 
-        // Retrieve the customer visit to which the discount will be applied.
-        TableVisit visit = getVisitById(visitId);
+        requireDiscountAccess();
 
-        // Retrieve the requested discount.
-        Discount discount = getDiscountById(discountId);
+        TransactionManager.inTransaction(() -> {
+            TableVisit visit = getVisitById(visitId);
 
-        // Create a copy of the discount to preserve its current name, type and value.
-        Discount appliedDiscount = new Discount(
-                discount.getDiscountId(),
-                discount.getName(),
-                discount.getType(),
-                discount.getValue(),
-                discount.isActive());
+            Discount discount = getDiscountById(discountId);
 
-        // Apply the discount to the customer visit.
-        // The model prevents applying inactive discounts or modifying
-        // discounts for closed visits.
-        visit.setDiscount(appliedDiscount);
+            /*
+            The visit in memory copies the details of the active discount. ID of the discount is
+            saved in database. This means details of the discount can be modified, and this
+            modification will be reflected when the visit is reloaded from database prior to
+            finalizing the visit bill.
+            */
 
-        // Persist the updated customer visit.
-        visitRepository.update(visit);
+            Discount appliedDiscount = new Discount(
+                    discount.getDiscountId(),
+                    discount.getName(),
+                    discount.getType(),
+                    discount.getValue(),
+                    discount.isActive());
+
+            visit.setDiscount(appliedDiscount);
+
+            visitRepository.update(visit);
+        });
     }
 
-    // -------- Remove Discount From Visit --------
-
+    // Clears any discounts applied to the visit.
     public void removeDiscountFromVisit(int visitId) {
 
-        // Retrieve the customer visit.
-        TableVisit visit = getVisitById(visitId);
+        requireDiscountAccess();
 
-        // Assigning null removes the existing discount.
-        // The model prevents changes to closed visits.
-        visit.setDiscount(null);
+        TransactionManager.inTransaction(() -> {
+            TableVisit visit = getVisitById(visitId);
 
-        // Persist the updated customer visit.
-        visitRepository.update(visit);
+            // The current discount assigned to the visit is removed if you pass null.
+            visit.setDiscount(null);
+
+            visitRepository.update(visit);
+        });
     }
 
-    // -------- Get Visit By ID --------
-
+    // Loads the visit to edit the discount.
     private TableVisit getVisitById(int visitId) {
 
-        // Retrieve the customer visit and verify that it exists.
-        return visitRepository.findById(visitId).orElseThrow(
-                () -> new IllegalArgumentException("Customer visit does not exist"));
+        return visitRepository
+                .findById(visitId)
+                .orElseThrow(() -> new IllegalArgumentException("Customer visit does not exist"));
     }
 
+    // Only waiters and managers can perform these operations.
+    private void requireDiscountAccess() {
+
+        authenticationService.requireRole(UserRole.WAITER, UserRole.MANAGER);
+    }
 }

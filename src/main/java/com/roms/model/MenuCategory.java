@@ -35,13 +35,11 @@ public class MenuCategory {
     public void assignGeneratedId(int generatedId) {
 
         if (categoryId >= 0 || generatedId <= 0) {
-            throw new IllegalStateException("Only a new object can receive a " +
-                    "positive generated ID");
+            throw new IllegalStateException("Only a new object can receive a " + "positive generated ID");
         }
 
         this.categoryId = generatedId;
     }
-
 
     public int getCategoryId() {
         return categoryId;
@@ -53,7 +51,7 @@ public class MenuCategory {
 
     public void setName(String name) {
 
-        if (name == null || name.isBlank()){
+        if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Name cannot be blank");
         }
 

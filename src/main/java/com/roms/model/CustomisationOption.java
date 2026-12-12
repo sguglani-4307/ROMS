@@ -16,17 +16,13 @@ public class CustomisationOption {
     private boolean active;
 
     // Create a new customisation option with a temporary ID.
-    public CustomisationOption(String name,
-                               BigDecimal additionalPrice,
-                               boolean active) {
+    public CustomisationOption(String name, BigDecimal additionalPrice, boolean active) {
 
         this(TemporaryIds.next(), name, additionalPrice, active);
     }
 
     // Constructor also used to reconstruct existing options.
-    public CustomisationOption(int optionId, String name,
-                               BigDecimal additionalPrice,
-                               boolean active) {
+    public CustomisationOption(int optionId, String name, BigDecimal additionalPrice, boolean active) {
 
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Name cannot be blank");
@@ -50,13 +46,11 @@ public class CustomisationOption {
     public void assignGeneratedId(int generatedId) {
 
         if (optionId >= 0 || generatedId <= 0) {
-            throw new IllegalStateException("Only a new object can receive a " +
-                    "positive generated ID");
+            throw new IllegalStateException("Only a new object can receive a " + "positive generated ID");
         }
 
         this.optionId = generatedId;
     }
-
 
     public int getOptionId() {
         return optionId;
@@ -68,10 +62,10 @@ public class CustomisationOption {
 
     public void setName(String name) {
 
-        if (name == null || name.isBlank()){
+        if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Name cannot be blank");
         }
-        
+
         this.name = name;
     }
 
@@ -81,7 +75,7 @@ public class CustomisationOption {
 
     public void setAdditionalPrice(BigDecimal additionalPrice) {
 
-        if(additionalPrice == null || additionalPrice.signum() < 0){
+        if (additionalPrice == null || additionalPrice.signum() < 0) {
             throw new IllegalArgumentException("Invalid additional price");
         }
 

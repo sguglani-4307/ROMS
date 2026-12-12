@@ -25,9 +25,6 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
 
     private final CustomisationOptionRepository options = new JdbcCustomisationOptionRepository();
 
-
-    // -------- Load All Menu Items --------
-
     /*
      * Reconstruct all menu items before associating them with their
      * customisation options, combo groups and combo choices.
@@ -49,7 +46,6 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
             categoryMap.put(c.getCategoryId(), c);
         }
 
-
         // Associate each customisation option ID with its
         // corresponding customisation option object.
 
@@ -60,7 +56,6 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
             optionMap.put(o.getOptionId(), o);
         }
 
-
         // Reconstruct the basic menu item objects and associate
         // each menu item with its respective category.
         //
@@ -70,11 +65,8 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
         Map<Integer, MenuItem> items = new LinkedHashMap<>();
 
         for (MenuItem item : JdbcSupport.query(
-
-                "SELECT menu_item_id, name, description, price, " +
-                        "category_id, available, combo " +
-                        "FROM menu_item ORDER BY menu_item_id",
-
+                "SELECT menu_item_id, name, description, price, " + "category_id, available, combo "
+                        + "FROM menu_item ORDER BY menu_item_id",
                 r -> new MenuItem(
                         r.getInt("menu_item_id"),
                         r.getString("name"),
@@ -82,33 +74,20 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
                         r.getBigDecimal("price"),
                         categoryMap.get(r.getInt("category_id")),
                         r.getBoolean("available"),
-                        r.getBoolean("combo")
-                )
-        )) {
+                        r.getBoolean("combo")))) {
 
             items.put(item.getMenuItemId(), item);
         }
-
 
         // Retrieve the associations between menu items and
         // customisation options and attach each option to its
         // corresponding menu item.
 
-        JdbcSupport.query(
+        JdbcSupport.query("SELECT menu_item_id, option_id " + "FROM menu_item_customisation", r -> {
+            items.get(r.getInt("menu_item_id")).addCustomisation(optionMap.get(r.getInt("option_id")));
 
-                "SELECT menu_item_id, option_id " +
-                        "FROM menu_item_customisation",
-
-                r -> {
-
-                    items.get(r.getInt("menu_item_id"))
-                            .addCustomisation(
-                                    optionMap.get(r.getInt("option_id")));
-
-                    return true;
-                }
-        );
-
+            return true;
+        });
 
         // Reconstruct the combo groups and associate them with
         // their respective menu items.
@@ -118,60 +97,38 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
 
         Map<Integer, ComboGroup> groups = new HashMap<>();
 
-        JdbcSupport.query(
+        JdbcSupport.query("SELECT group_id, menu_item_id, name FROM combo_group ORDER BY group_id", r -> {
+            ComboGroup group = new ComboGroup(r.getInt("group_id"), r.getString("name"));
 
-                "SELECT group_id, menu_item_id, name FROM combo_group ORDER BY group_id",
+            items.get(r.getInt("menu_item_id")).addComboGroup(group);
 
-                r -> {
+            groups.put(group.getGroupId(), group);
 
-                    ComboGroup group = new ComboGroup(
-                            r.getInt("group_id"),
-                            r.getString("name")
-                    );
-
-                    items.get(r.getInt("menu_item_id")).addComboGroup(group);
-
-                    groups.put(group.getGroupId(), group);
-
-                    return true;
-                }
-        );
-
+            return true;
+        });
 
         // Reconstruct the choices belonging to each combo group.
         // Use the previously reconstructed menu items and combo
         // groups instead of retrieving them from the database again.
 
         JdbcSupport.query(
-
-                "SELECT choice_id, group_id, menu_item_id, " +
-                        "additional_price FROM combo_choice " +
-                        "ORDER BY choice_id",
-
+                "SELECT choice_id, group_id, menu_item_id, " + "additional_price FROM combo_choice "
+                        + "ORDER BY choice_id",
                 r -> {
-
                     groups.get(r.getInt("group_id"))
-                            .addChoice(
-                                    new ComboChoice(
-                                            r.getInt("choice_id"),
-                                            items.get(r.getInt("menu_item_id")),
-                                            r.getBigDecimal("additional_price")
-                                    )
-                            );
+                            .addChoice(new ComboChoice(
+                                    r.getInt("choice_id"),
+                                    items.get(r.getInt("menu_item_id")),
+                                    r.getBigDecimal("additional_price")));
 
                     return true;
-                }
-        );
-
+                });
 
         // Return all the reconstructed menu items along with
         // their respective configurations.
 
         return new ArrayList<>(items.values());
     }
-
-
-    // -------- Find Menu Items --------
 
     /*
      * Retrieve the complete menu and filter the reconstructed
@@ -188,15 +145,8 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
     private List<MenuItem> find(Predicate<MenuItem> filter) {
 
         return TransactionManager.inTransaction(
-                () -> loadAll()
-                        .stream()
-                        .filter(filter)
-                        .toList()
-        );
+                () -> loadAll().stream().filter(filter).toList());
     }
-
-
-    // -------- Find Menu Item By ID --------
 
     // Retrieve the menu item associated with the supplied ID.
     // Return an empty Optional if the menu item does not exist.
@@ -204,13 +154,8 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
     @Override
     public Optional<MenuItem> findById(int id) {
 
-        return find(item -> item.getMenuItemId() == id)
-                .stream()
-                .findFirst();
+        return find(item -> item.getMenuItemId() == id).stream().findFirst();
     }
-
-
-    // -------- Find All Menu Items --------
 
     // Retrieve all menu items regardless of their availability.
 
@@ -220,34 +165,22 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
         return find(item -> true);
     }
 
-
-    // -------- Find All Available Menu Items --------
-
     // Retrieve menu items that are available and belong
     // to an active menu category.
 
     @Override
     public List<MenuItem> findAllAvailable() {
 
-        return find(item -> item.isAvailable()
-                && item.getCategory().isActive());
+        return find(item -> item.isAvailable() && item.getCategory().isActive());
     }
-
-
-    // -------- Find Menu Items By Category ID --------
 
     // Retrieve all menu items belonging to the specified category.
 
     @Override
     public List<MenuItem> findByCategoryId(int id) {
 
-        return find(item ->
-                item.getCategory().getCategoryId() == id
-        );
+        return find(item -> item.getCategory().getCategoryId() == id);
     }
-
-
-    // -------- Exists By ID --------
 
     // Determine whether a menu item with the supplied ID
     // exists in the database.
@@ -255,14 +188,8 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
     @Override
     public boolean existsById(int id) {
 
-        return JdbcSupport.exists(
-                "SELECT 1 FROM menu_item WHERE menu_item_id = ?",
-                id
-        );
+        return JdbcSupport.exists("SELECT 1 FROM menu_item WHERE menu_item_id = ?", id);
     }
-
-
-    // -------- Exists By Name --------
 
     // Determine whether a menu item with the supplied name exists.
     // Ignore leading and trailing spaces when comparing names.
@@ -270,14 +197,8 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
     @Override
     public boolean existsByName(String name) {
 
-        return JdbcSupport.exists(
-                "SELECT 1 FROM menu_item WHERE TRIM(name) = ?",
-                name.trim()
-        );
+        return JdbcSupport.exists("SELECT 1 FROM menu_item WHERE TRIM(name) = ?", name.trim());
     }
-
-
-    // -------- Insert Menu Item --------
 
     /*
      * Insert a newly created menu item along with its
@@ -301,24 +222,18 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
 
             JdbcSupport.requireSaved(item.getCategory().getCategoryId());
 
-
             // Insert the basic attributes of the menu item
             // and retrieve the permanent ID generated by MySQL.
 
             int id = JdbcSupport.insert(
-
-                    "INSERT INTO menu_item " +
-                            "(name, description, price, category_id, " +
-                            "available, combo) VALUES (?, ?, ?, ?, ?, ?)",
-
+                    "INSERT INTO menu_item " + "(name, description, price, category_id, "
+                            + "available, combo) VALUES (?, ?, ?, ?, ?, ?)",
                     item.getName().trim(),
                     item.getDescription(),
                     item.getPrice(),
                     item.getCategory().getCategoryId(),
                     item.isAvailable(),
-                    item.isCombo()
-            );
-
+                    item.isCombo());
 
             // Save the configuration using the generated ID.
             // The model object still retains its temporary ID
@@ -326,16 +241,12 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
 
             saveConfiguration(item, id);
 
-
             // Replace the temporary ID only after the
             // successful completion of the transaction.
 
             TransactionManager.afterCommit(() -> item.assignGeneratedId(id));
         });
     }
-
-
-    // -------- Update Menu Item --------
 
     /*
      * Save changes to an existing menu item along with
@@ -352,11 +263,9 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
         JdbcSupport.requireSaved(item.getMenuItemId());
 
         TransactionManager.inTransaction(() -> {
-
             int id = item.getMenuItemId();
 
             JdbcSupport.requireSaved(item.getCategory().getCategoryId());
-
 
             // Retrieve the currently stored type of the menu item.
             //
@@ -365,55 +274,36 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
             // from modifying it while its configuration is being saved.
 
             boolean combo = JdbcSupport.one(
-
-                    "SELECT combo FROM menu_item " +
-                            "WHERE menu_item_id = ? FOR UPDATE",
-
-                    r -> r.getBoolean(1),
-
-                    id
-
-            ).orElseThrow(
-                    () -> new RepositoryException("Menu item not found")
-            );
-
+                            "SELECT combo FROM menu_item " + "WHERE menu_item_id = ? FOR UPDATE",
+                            r -> r.getBoolean(1),
+                            id)
+                    .orElseThrow(() -> new RepositoryException("Menu item not found"));
 
             // Prevent changing the type of an existing menu item
             // since doing so could invalidate its configuration.
 
             if (combo != item.isCombo()) {
 
-                throw new RepositoryException(
-                        "Menu item type cannot change"
-                );
+                throw new RepositoryException("Menu item type cannot change");
             }
-
 
             // Update the basic attributes of the menu item
             // without modifying its ID or type.
 
             JdbcSupport.update(
-
-                    "UPDATE menu_item SET name = ?, description = ?, " +
-                            "price = ?, category_id = ?, available = ? " +
-                            "WHERE menu_item_id = ?",
-
+                    "UPDATE menu_item SET name = ?, description = ?, " + "price = ?, category_id = ?, available = ? "
+                            + "WHERE menu_item_id = ?",
                     item.getName().trim(),
                     item.getDescription(),
                     item.getPrice(),
                     item.getCategory().getCategoryId(),
                     item.isAvailable(),
-                    id
-            );
-
+                    id);
 
             // Save the updated configuration of the menu item.
             saveConfiguration(item, id);
         });
     }
-
-
-    // -------- Update Availability --------
 
     /*
      * Change the availability of a menu item without
@@ -424,24 +314,13 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
     public void updateAvailability(int id, boolean available) {
 
         TransactionManager.inTransaction(() -> {
-
-            if (JdbcSupport.update(
-
-                    "UPDATE menu_item SET available = ? " +
-                            "WHERE menu_item_id = ?",
-
-                    available,
-                    id
-
-            ) == 0 && !existsById(id)) {
+            if (JdbcSupport.update("UPDATE menu_item SET available = ? " + "WHERE menu_item_id = ?", available, id) == 0
+                    && !existsById(id)) {
 
                 throw new RepositoryException("Menu item not found");
             }
         });
     }
-
-
-    // -------- Save Menu Item Configuration --------
 
     /*
      * Save the customisation options and combo groups
@@ -459,9 +338,7 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
         // Remove the existing associations between the menu
         // item and its customisation options.
 
-        JdbcSupport.update("DELETE FROM menu_item_customisation " +
-                        "WHERE menu_item_id = ?", id);
-
+        JdbcSupport.update("DELETE FROM menu_item_customisation " + "WHERE menu_item_id = ?", id);
 
         // Recreate the associations based on the customisation
         // options currently belonging to the menu item.
@@ -470,33 +347,26 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
 
             JdbcSupport.requireSaved(option.getOptionId());
 
-            JdbcSupport.update("INSERT INTO menu_item_customisation " +
-                            "(menu_item_id, option_id) VALUES (?, ?)", id, option.getOptionId());
+            JdbcSupport.update(
+                    "INSERT INTO menu_item_customisation " + "(menu_item_id, option_id) VALUES (?, ?)",
+                    id,
+                    option.getOptionId());
         }
-
 
         // Retrieve the IDs of all the combo groups currently
         // associated with the menu item in the database.
 
         Set<Integer> oldGroups = new HashSet<>(JdbcSupport.query(
-                "SELECT group_id FROM combo_group " +
-                                "WHERE menu_item_id = ?",
-
-                        r -> r.getInt(1), id
-                )
-        );
-
+                "SELECT group_id FROM combo_group " + "WHERE menu_item_id = ?", r -> r.getInt(1), id));
 
         // Keep track of the existing combo groups that are
         // still present in the supplied configuration.
 
         Set<Integer> kept = new HashSet<>();
 
-
         for (ComboGroup group : item.getComboGroups()) {
 
             int groupId = group.getGroupId();
-
 
             // A positive ID represents an existing combo group.
             //
@@ -504,15 +374,11 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
             // item and that the same group ID has not been
             // included multiple times in its configuration.
 
-            if (groupId > 0 &&
-                    (!oldGroups.contains(groupId) || !kept.add(groupId))) {
+            if (groupId > 0 && (!oldGroups.contains(groupId) || !kept.add(groupId))) {
 
-                throw new RepositoryException("Combo group does not belong to " +
-                        "this item or is duplicated"
-                );
+                throw new RepositoryException("Combo group does not belong to " + "this item or is duplicated");
             }
         }
-
 
         // Remove the groups that are no longer part of the
         // menu item's configuration.
@@ -524,11 +390,9 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
 
             if (!kept.contains(old)) {
 
-                JdbcSupport.update("DELETE FROM combo_group " +
-                                "WHERE group_id = ? AND menu_item_id = ?", old, id);
+                JdbcSupport.update("DELETE FROM combo_group " + "WHERE group_id = ? AND menu_item_id = ?", old, id);
             }
         }
-
 
         // Insert newly created combo groups and update
         // the groups that already exist in the database.
@@ -537,21 +401,17 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
 
             int groupId = group.getGroupId();
 
-
             // A negative ID indicates that the group has
             // not yet been saved to the database.
 
             if (groupId < 0) {
 
-                int generated = JdbcSupport.insert("INSERT INTO combo_group " +
-                                "(menu_item_id, name) VALUES (?, ?)", id, group.getName()
-                );
-
+                int generated = JdbcSupport.insert(
+                        "INSERT INTO combo_group " + "(menu_item_id, name) VALUES (?, ?)", id, group.getName());
 
                 // Replace the temporary ID of the group only
                 // after the transaction has been committed.
                 TransactionManager.afterCommit(() -> group.assignGeneratedId(generated));
-
 
                 // Use the generated ID to save the choices belonging
                 // to this group since the model object will retain
@@ -562,18 +422,13 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
 
                 // Update the name of the existing combo group
                 // without modifying its permanent ID.
-                JdbcSupport.update("UPDATE combo_group SET name = ? " +
-                                "WHERE group_id = ?", group.getName(), groupId);
+                JdbcSupport.update("UPDATE combo_group SET name = ? " + "WHERE group_id = ?", group.getName(), groupId);
             }
-
 
             // Save the choices belonging to the combo group.
             saveChoices(group, groupId);
         }
     }
-
-
-    // -------- Save Combo Choices --------
 
     /*
      * Compare the choices currently associated with the supplied
@@ -591,46 +446,38 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
 
         Map<Integer, Integer> old = new HashMap<>();
 
-        JdbcSupport.query("SELECT choice_id, menu_item_id FROM combo_choice " +
-                        "WHERE group_id = ?",
+        JdbcSupport.query(
+                "SELECT choice_id, menu_item_id FROM combo_choice " + "WHERE group_id = ?",
                 r -> {
-            old.put(r.getInt(1), r.getInt(2));
+                    old.put(r.getInt(1), r.getInt(2));
 
                     return true;
                 },
-
-                groupId
-        );
-
+                groupId);
 
         // Keep track of the existing choices that are still
         // present in the supplied configuration.
 
         Set<Integer> kept = new HashSet<>();
 
-
         for (ComboChoice choice : group.getChoices()) {
 
             int id = choice.getChoiceId();
-
 
             // Ensure that the menu item associated with the
             // choice has already been saved to the database.
 
             JdbcSupport.requireSaved(choice.getMenuItem().getMenuItemId());
 
-
             // Ensure that an existing choice belongs to the supplied
             // combo group, references its original menu item and has
             // not been included multiple times in the configuration.
 
-            if (id > 0 && (!Objects.equals(old.get(id), choice.getMenuItem().getMenuItemId())
-                    || !kept.add(id))) {
+            if (id > 0 && (!Objects.equals(old.get(id), choice.getMenuItem().getMenuItemId()) || !kept.add(id))) {
 
                 throw new RepositoryException("Invalid existing combo choice");
             }
         }
-
 
         /*
          * Remove choices that are no longer part of the configuration
@@ -645,11 +492,9 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
 
             if (!kept.contains(id)) {
 
-                JdbcSupport.update("DELETE FROM combo_choice " +
-                                "WHERE choice_id = ? AND group_id = ?", id, groupId);
+                JdbcSupport.update("DELETE FROM combo_choice " + "WHERE choice_id = ? AND group_id = ?", id, groupId);
             }
         }
-
 
         // Insert new combo choices and update existing ones.
 
@@ -661,13 +506,11 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
                 // the permanent ID generated by MySQL.
 
                 int id = JdbcSupport.insert(
-                        "INSERT INTO combo_choice " +
-                                "(group_id, menu_item_id, additional_price) " +
-                                "VALUES (?, ?, ?)", groupId,
+                        "INSERT INTO combo_choice " + "(group_id, menu_item_id, additional_price) "
+                                + "VALUES (?, ?, ?)",
+                        groupId,
                         choice.getMenuItem().getMenuItemId(),
-                        choice.getAdditionalPrice()
-                );
-
+                        choice.getAdditionalPrice());
 
                 // Assign the generated ID after the successful
                 // completion of the transaction.
@@ -680,12 +523,11 @@ public class JdbcMenuItemRepository implements MenuItemRepository {
                 // choice without modifying its permanent ID
                 // or associated menu item.
 
-                JdbcSupport.update("UPDATE combo_choice SET additional_price = ? " +
-                                "WHERE choice_id = ? AND group_id = ?",
+                JdbcSupport.update(
+                        "UPDATE combo_choice SET additional_price = ? " + "WHERE choice_id = ? AND group_id = ?",
                         choice.getAdditionalPrice(),
                         choice.getChoiceId(),
-                        groupId
-                );
+                        groupId);
             }
         }
     }

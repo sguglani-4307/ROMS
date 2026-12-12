@@ -25,16 +25,26 @@ public class MenuItem {
     private final List<ComboGroup> comboGroups;
 
     // Create a new menu item with a temporary ID.
-    public MenuItem(String name, String description, BigDecimal price,
-                    MenuCategory category, boolean available, boolean combo) {
+    public MenuItem(
+            String name,
+            String description,
+            BigDecimal price,
+            MenuCategory category,
+            boolean available,
+            boolean combo) {
 
-        this(TemporaryIds.next(), name, description,
-                price, category, available, combo);
+        this(TemporaryIds.next(), name, description, price, category, available, combo);
     }
 
     // Constructor also used to reconstruct existing menu items.
-    public MenuItem(int menuItemId, String name, String description, BigDecimal price,
-                    MenuCategory category, boolean available, boolean combo) {
+    public MenuItem(
+            int menuItemId,
+            String name,
+            String description,
+            BigDecimal price,
+            MenuCategory category,
+            boolean available,
+            boolean combo) {
 
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Menu item name cannot be blank");
@@ -67,8 +77,7 @@ public class MenuItem {
     public void assignGeneratedId(int generatedId) {
 
         if (menuItemId >= 0 || generatedId <= 0) {
-            throw new IllegalStateException("Only a new object can receive a " +
-                    "positive generated ID");
+            throw new IllegalStateException("Only a new object can receive a " + "positive generated ID");
         }
 
         this.menuItemId = generatedId;
@@ -84,7 +93,7 @@ public class MenuItem {
 
     public void setName(String name) {
 
-        if (name == null || name.isBlank()){
+        if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Menu item name cannot be blank");
         }
         this.name = name;
@@ -115,7 +124,7 @@ public class MenuItem {
     }
 
     public void setCategory(MenuCategory category) {
-        if (category == null){
+        if (category == null) {
             throw new IllegalArgumentException("Menu item category cannot be null");
         }
         this.category = category;
@@ -136,7 +145,6 @@ public class MenuItem {
     public boolean isCombo() {
         return combo;
     }
-
 
     public List<ComboGroup> getComboGroups() {
         return List.copyOf(comboGroups);
@@ -168,8 +176,7 @@ public class MenuItem {
             throw new IllegalArgumentException("Customisation cannot be null");
         }
 
-        customisations.removeIf(existing ->
-                existing.getOptionId() == option.getOptionId());
+        customisations.removeIf(existing -> existing.getOptionId() == option.getOptionId());
     }
 
     public void addComboGroup(ComboGroup group) {

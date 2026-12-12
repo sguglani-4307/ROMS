@@ -3,6 +3,7 @@ package com.roms.service;
 import com.roms.model.*;
 import com.roms.repository.*;
 import com.roms.enums.*;
+import com.roms.database.TransactionManager;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -13,6 +14,8 @@ import java.util.Set;
 
 public class BillingService {
 
+    private final AuthenticationService authenticationService;
+
     private final TableVisitRepository visitRepository;
     private final OrderRepository orderRepository;
 
@@ -21,80 +24,66 @@ public class BillingService {
 
     public BillingService(
             TableVisitRepository visitRepository,
-            OrderRepository orderRepository) {
+            OrderRepository orderRepository,
+            AuthenticationService authenticationService) {
 
         this.visitRepository = visitRepository;
         this.orderRepository = orderRepository;
-
+        this.authenticationService = java.util.Objects.requireNonNull(authenticationService);
     }
 
-    /*
-        ==============================
-            RETRIEVAL AND VALIDATION
-        ==============================
-    */
+    // RETRIEVAL AND VALIDATION
 
-    // -------- Get Finalised Bill --------
-
+    // Returns the bill which has been generated for this visit.
     public Bill getBill(int visitId) {
 
-        // Retrieve the customer visit.
+        requireBillingAccess();
+
         TableVisit visit = getVisitById(visitId);
 
-        // Ensure that a finalised bill exists for this visit.
         if (visit.getBill() == null) {
             throw new IllegalStateException("Visit does not have a finalised bill");
         }
 
-        // Return the previously finalised bill.
         return visit.getBill();
     }
 
-    // -------- Get Visit By ID --------
-
+    // Loads the visit for billing purposes.
     private TableVisit getVisitById(int visitId) {
 
-        // Retrieve the customer visit and verify that it exists.
-        return visitRepository.findById(visitId).orElseThrow(
-                () -> new IllegalArgumentException("Customer visit does not exist"));
-
+        return visitRepository
+                .findById(visitId)
+                .orElseThrow(() -> new IllegalArgumentException("Customer visit does not exist"));
     }
 
-    // -------- Get Orders For Billing --------
-
+    // Before returning the complete order list, including cancelled orders, it validates the
+    // customer visit and its orders. At least one order must not be cancelled.
     private List<Order> getOrdersForBilling(TableVisit visit) {
 
-        // Prevent generating a new bill for a closed visit.
         if (!visit.isOpen()) {
             throw new IllegalStateException("Visit has already been closed");
         }
 
-        // Retrieve every order belonging to the visit.
         List<Order> orders = orderRepository.findByVisitId(visit.getVisitId());
 
         // Keep track of order IDs to prevent the same order from being
         // included in the bill twice.
         Set<Integer> orderIds = new HashSet<>();
 
-        // Determine whether the visit contains at least one non-cancelled order.
-        // Initially assume that the visit contains no orders that require payment.
         boolean hasBillableOrder = false;
 
         for (Order order : orders) {
 
-            // Ensure that each order belongs to the requested visit.
-            if (order == null ||
-                    order.getVisit().getVisitId() != visit.getVisitId()) {
+            if (order == null || order.getVisit().getVisitId() != visit.getVisitId()) {
                 throw new IllegalStateException("Order does not belong to this visit");
             }
 
-            // Prevent the same order from being included in the bill multiple times
-            // in the combined bill
+            // Set.add() will return false if the order ID is in the set. Rejecting the order
+            // list will avoid overcharging the user.
             if (!orderIds.add(order.getOrderId())) {
                 throw new IllegalStateException("Duplicate order found during billing");
             }
 
-            // Cancelled orders do not require payment.
             if (order.getStatus() != OrderStatus.CANCELLED) {
                 hasBillableOrder = true;
             }
@@ -109,33 +98,22 @@ public class BillingService {
         return orders;
     }
 
+    // FINANCIAL CALCULATIONS
 
-    /*
-        ==============================
-            FINANCIAL CALCULATIONS
-        ==============================
-    */
-
-    // -------- Calculate Combined Subtotal --------
-
+    // Sums non-canceled visit order subtotals.
     private BigDecimal calculateSubtotal(List<Order> orders) {
 
         BigDecimal subtotal = BigDecimal.ZERO;
 
-        // Go through every order belonging to the visit.
         for (Order order : orders) {
 
-            // Exclude cancelled orders from the combined subtotal.
             if (order.getStatus() != OrderStatus.CANCELLED) {
 
-                // Add the individual order's subtotal.
                 subtotal = subtotal.add(order.calculateSubtotal());
             }
         }
         return subtotal;
     }
-
-    // -------- Calculate Discount Amount --------
 
     private BigDecimal calculateDiscount(BigDecimal subtotal, Discount discount) {
 
@@ -155,8 +133,7 @@ public class BillingService {
             // positions. For example, 125.5 becomes 1.255
             // Equivalent to .divide(100) or divide by 100 in this case.
             // Also avoids the IntelliJ warning.
-            discountAmount = subtotal.multiply(
-                    discount.getValue()).movePointLeft(2);
+            discountAmount = subtotal.multiply(discount.getValue()).movePointLeft(2);
 
         } else {
 
@@ -182,91 +159,87 @@ public class BillingService {
         return discountAmount.min(subtotal);
     }
 
-    // -------- Calculate Tax Amount --------
+    // After discounts, the tax on the subtotal is calculated and the amount is rounded to the
+    // nearest cent.
+    private BigDecimal calculateTax(BigDecimal discountedSubtotal) {
 
-    private BigDecimal calculateTax(
-            BigDecimal discountedSubtotal) {
+        BigDecimal taxAmount = discountedSubtotal.multiply(TAX_RATE);
 
-        // Calculate tax using the subtotal after discounts.
-        BigDecimal taxAmount =
-                discountedSubtotal.multiply(TAX_RATE);
-
-        // Round the tax amount to two decimal places.
         return taxAmount.setScale(2, RoundingMode.HALF_UP);
     }
 
-    // -------- Calculate Combined Bill --------
-
+    // Calculates the total visit subtotal, discount, tax and total bill amount.
     private Bill calculateBill(TableVisit visit, List<Order> orders) {
 
-        // Calculate the combined subtotal of all non-cancelled orders
-        // belonging to the visit.
         BigDecimal subtotal = calculateSubtotal(orders);
 
-        // Calculate the discount applied to the visit.
         BigDecimal discountAmount = calculateDiscount(subtotal, visit.getDiscount());
 
-        // Subtract the discount before calculating tax.
+        // Tax is calculated on the subtotal less discount. If subtotal is $50 and discount is
+        // $5, then tax at 13% is applied on $45 which is $5.85.
         BigDecimal discountedSubtotal = subtotal.subtract(discountAmount);
 
-        // Calculate the applicable tax on the discounted subtotal
         BigDecimal taxAmount = calculateTax(discountedSubtotal);
 
-        // Calculate the final amount payable by the customer.
         BigDecimal total = discountedSubtotal.add(taxAmount);
 
-        // Create an immutable financial summary of the visit.
         return new Bill(subtotal, discountAmount, taxAmount, total);
     }
 
-    // -------- Preview Combined Bill --------
-
+    // Calculates and returns the visit bill, without taking payment and without closing the
+    // visit.
     public Bill previewBill(int visitId) {
 
-        // Retrieve the customer visit.
-        TableVisit visit = getVisitById(visitId);
+        requireBillingAccess();
 
-        // Retrieve and validate the orders belonging to this customer visit.
-        List<Order> orders = getOrdersForBilling(visit);
+        return TransactionManager.inTransaction(() -> {
+            TableVisit visit = getVisitById(visitId);
 
-        // Calculate and return the bill without recording payment
-        // or closing the customer visit
-        return calculateBill(visit, orders);
+            List<Order> orders = getOrdersForBilling(visit);
+
+            return calculateBill(visit, orders);
+        });
     }
 
-    // -------- Finalise Combined Bill --------
+    // Saves the final bill and records payment for the visit's non-cancelled orders.
 
     public Bill finaliseBill(int visitId) {
 
-        // Retrieve the customer visit that will be settled.
-        TableVisit visit = getVisitById(visitId);
+        requireBillingAccess();
 
-        // Retrieve and validate all orders belonging to the visit.
-        List<Order> orders = getOrdersForBilling(visit);
+        /*
+        The order payments, the visit closure, and the final bill are all stored in the same
+        transaction. The previous order updates are rolled back if saving the bill fails.
+        */
+        return TransactionManager.inTransaction(() -> {
+            TableVisit visit = getVisitById(visitId);
 
-        // Calculate the final financial summary of the visit.
-        Bill bill = calculateBill(visit, orders);
+            List<Order> orders = getOrdersForBilling(visit);
 
-        // Record the time at which payment is finalised.
-        LocalDateTime closedAt = LocalDateTime.now();
+            Bill bill = calculateBill(visit, orders);
 
-        // Validate every order, mark non-cancelled orders as paid
-        // and close the customer visit.
-        visit.finaliseBill(bill, orders, closedAt);
+            LocalDateTime closedAt = LocalDateTime.now();
 
-        // Persist the updated payment status and closing time
-        // of every non-cancelled order.
-        for (Order order : orders) {
-            if (order.getStatus() != OrderStatus.CANCELLED) {
-                orderRepository.update(order);
+            // TableVisit verifies that the combined subtotal of non-cancelled orders matches
+            // the bill's subtotal and that they are eligible for payment before marking them as
+            // paid.
+            visit.finaliseBill(bill, orders, closedAt);
+
+            for (Order order : orders) {
+                if (order.getStatus() != OrderStatus.CANCELLED) {
+                    orderRepository.update(order);
+                }
             }
-        }
 
-        // Persist the finalised bill and visit closing time.
-        visitRepository.update(visit);
+            visitRepository.update(visit);
 
-        // Return the finalised bill for receipt generation.
-        return bill;
+            return bill;
+        });
     }
 
+    // Only waiters and managers can perform these operations.
+    private void requireBillingAccess() {
+
+        authenticationService.requireRole(UserRole.WAITER, UserRole.MANAGER);
+    }
 }

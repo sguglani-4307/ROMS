@@ -11,16 +11,13 @@ public class User {
     private boolean active;
 
     // Create a new user with a temporary ID.
-    public User(String username, String passwordHash, String fullName, UserRole role,
-                boolean active) {
+    public User(String username, String passwordHash, String fullName, UserRole role, boolean active) {
 
-        this(TemporaryIds.next(), username, passwordHash,
-                fullName, role, active);
+        this(TemporaryIds.next(), username, passwordHash, fullName, role, active);
     }
 
     // Constructor also used to reconstruct existing users.
-    public User(int userId, String username, String passwordHash, String fullName,
-                UserRole role, boolean active) {
+    public User(int userId, String username, String passwordHash, String fullName, UserRole role, boolean active) {
 
         validateText(username, "Username");
         validateText(passwordHash, "Password hash");
@@ -43,8 +40,7 @@ public class User {
     public void assignGeneratedId(int generatedId) {
 
         if (userId >= 0 || generatedId <= 0) {
-            throw new IllegalStateException("Only a new object can receive a " +
-                    "positive generated ID");
+            throw new IllegalStateException("Only a new object can receive a " + "positive generated ID");
         }
 
         this.userId = generatedId;

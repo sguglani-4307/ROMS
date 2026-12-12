@@ -28,7 +28,4 @@ public class OrderItemCustomisation {
     public BigDecimal getChargedPrice() {
         return chargedPrice;
     }
-
 }
-
-

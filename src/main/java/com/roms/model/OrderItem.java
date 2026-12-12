@@ -18,18 +18,15 @@ public class OrderItem {
     private final List<OrderComboSelection> comboSelections;
 
     // Create a new order item with a temporary ID.
-    public OrderItem(MenuItem menuItem, int quantity,
-                     BigDecimal unitPrice) {
+    public OrderItem(MenuItem menuItem, int quantity, BigDecimal unitPrice) {
 
         this(TemporaryIds.next(), menuItem, quantity, unitPrice);
     }
 
     // Initialize an order item using the supplied ID.
-    public OrderItem(int orderItemID, MenuItem menuItem,
-                     int quantity, BigDecimal unitPrice) {
+    public OrderItem(int orderItemID, MenuItem menuItem, int quantity, BigDecimal unitPrice) {
 
-        if (menuItem == null || unitPrice == null ||
-                unitPrice.signum() < 0) {
+        if (menuItem == null || unitPrice == null || unitPrice.signum() < 0) {
 
             throw new IllegalArgumentException("Invalid menu item or unit price");
         }
@@ -54,13 +51,11 @@ public class OrderItem {
     public void assignGeneratedId(int generatedId) {
 
         if (orderItemID >= 0 || generatedId <= 0) {
-            throw new IllegalStateException("Only a new object can receive a " +
-                    "positive generated ID");
+            throw new IllegalStateException("Only a new object can receive a " + "positive generated ID");
         }
 
         this.orderItemID = generatedId;
     }
-
 
     public int getOrderItemID() {
         return orderItemID;
@@ -122,24 +117,23 @@ public class OrderItem {
             throw new IllegalArgumentException("Customisation is not allowed for this menu item");
         }
 
-
         for (OrderItemCustomisation existingCustomisation : selectedCustomisations) {
-            if (existingCustomisation.getOption().getOptionId() == customisation.getOption().getOptionId()) {
-                return; //If the customisation already exists, do nothing
+            if (existingCustomisation.getOption().getOptionId()
+                    == customisation.getOption().getOptionId()) {
+                return; // If the customisation already exists, do nothing
             }
         }
         selectedCustomisations.add(customisation);
     }
 
     public void removeCustomisation(int optionId) {
-        selectedCustomisations.removeIf(customisation ->
-                customisation.getOption().getOptionId() == optionId);
+        selectedCustomisations.removeIf(
+                customisation -> customisation.getOption().getOptionId() == optionId);
     }
     /*
      First compares optionId of the customisation of the choice being removed with the optionId
      existing customisation and remove it if a match is found
     */
-
 
     public void addComboSelection(OrderComboSelection selection) {
 
@@ -151,7 +145,6 @@ public class OrderItem {
         if (!menuItem.isCombo()) {
             throw new IllegalStateException("Cannot add combo selections to a regular item");
         }
-
 
         /*
          * Invalid combo group and choice check
@@ -181,7 +174,8 @@ public class OrderItem {
                  */
 
                 for (ComboChoice choice : group.getChoices()) {
-                    if (choice.getMenuItem().getMenuItemId() == selection.getMenuItem().getMenuItemId()) {
+                    if (choice.getMenuItem().getMenuItemId()
+                            == selection.getMenuItem().getMenuItemId()) {
                         validChoice = true;
                         break;
                     }
@@ -194,7 +188,6 @@ public class OrderItem {
         if (!validGroup || !validChoice) {
             throw new IllegalArgumentException("Invalid combo group or selected item");
         }
-
 
         /*
          * Single choice from each group can be added to the combo.
@@ -210,26 +203,23 @@ public class OrderItem {
         comboSelections.add(selection);
     }
 
-
     /*
      * First compares groupId of the Combo selection being removed with the groupId
      * of the existing Combo selection and removes it if a match is found
      */
     public void removeComboSelection(int groupId) {
-        comboSelections.removeIf(selection ->
-                selection.getGroup().getGroupId() == groupId);
+        comboSelections.removeIf(selection -> selection.getGroup().getGroupId() == groupId);
     }
-
 
     public BigDecimal calculateUnitTotal() {
         BigDecimal total = unitPrice;
 
-        //Customisations of ordinary menu items
+        // Customisations of ordinary menu items
         for (OrderItemCustomisation customisations : selectedCustomisations) {
             total = total.add(customisations.getChargedPrice());
         }
 
-        //Selections and customisations for combo meals
+        // Selections and customisations for combo meals
         for (OrderComboSelection selection : comboSelections) {
             total = total.add(selection.getAdditionalPrice());
 
@@ -247,8 +237,12 @@ public class OrderItem {
 
     // Reconstruct an existing order item using its original charged price,
     // customisations and combo selections.
-    public static OrderItem restore(int orderItemId, MenuItem menuItem, int quantity,
-            BigDecimal unitPrice, List<OrderItemCustomisation> customisations,
+    public static OrderItem restore(
+            int orderItemId,
+            MenuItem menuItem,
+            int quantity,
+            BigDecimal unitPrice,
+            List<OrderItemCustomisation> customisations,
             List<OrderComboSelection> selections) {
 
         if (orderItemId <= 0) {
@@ -264,6 +258,4 @@ public class OrderItem {
 
         return item;
     }
-
 }
-

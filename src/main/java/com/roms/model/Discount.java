@@ -17,16 +17,13 @@ public class Discount {
     private boolean active;
 
     // Create a new discount with a temporary ID.
-    public Discount(String name, DiscountType type,
-                    BigDecimal value, boolean active) {
+    public Discount(String name, DiscountType type, BigDecimal value, boolean active) {
 
         this(TemporaryIds.next(), name, type, value, active);
     }
 
     // Constructor also used to reconstruct existing discounts.
-    public Discount(int discountId, String name,
-                    DiscountType type, BigDecimal value,
-                    boolean active) {
+    public Discount(int discountId, String name, DiscountType type, BigDecimal value, boolean active) {
 
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Name cannot be blank");
@@ -49,8 +46,7 @@ public class Discount {
     public void assignGeneratedId(int generatedId) {
 
         if (discountId >= 0 || generatedId <= 0) {
-            throw new IllegalStateException("Only a new object can receive a " +
-                    "positive generated ID");
+            throw new IllegalStateException("Only a new object can receive a " + "positive generated ID");
         }
 
         this.discountId = generatedId;
@@ -62,13 +58,11 @@ public class Discount {
             throw new IllegalArgumentException("Invalid Discount type or value");
         }
 
-        if (type == DiscountType.PERCENTAGE &&
-                value.compareTo(new BigDecimal("100")) > 0) {
+        if (type == DiscountType.PERCENTAGE && value.compareTo(new BigDecimal("100")) > 0) {
 
             throw new IllegalArgumentException("Percentage cannot exceed 100");
         }
     }
-
 
     public int getDiscountId() {
         return discountId;
@@ -80,7 +74,7 @@ public class Discount {
 
     public void setName(String name) {
 
-        if (name == null || name.isBlank()){
+        if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Name cannot be blank");
         }
 

@@ -17,27 +17,22 @@ public class OrderComboSelection {
     private final List<OrderItemCustomisation> selectedCustomisations;
 
     // Create a new combo selection with a temporary ID.
-    public OrderComboSelection(ComboGroup group, MenuItem menuItem,
-                               BigDecimal additionalPrice) {
+    public OrderComboSelection(ComboGroup group, MenuItem menuItem, BigDecimal additionalPrice) {
 
         this(TemporaryIds.next(), group, menuItem, additionalPrice);
     }
 
     // Initialize a combo selection using the supplied ID.
-    public OrderComboSelection(int selectionId, ComboGroup group, MenuItem menuItem,
-                               BigDecimal additionalPrice) {
+    public OrderComboSelection(int selectionId, ComboGroup group, MenuItem menuItem, BigDecimal additionalPrice) {
 
-        if (group == null || menuItem == null ||
-                additionalPrice == null ||
-                additionalPrice.signum() < 0) {
+        if (group == null || menuItem == null || additionalPrice == null || additionalPrice.signum() < 0) {
 
             throw new IllegalArgumentException("Invalid combo selection");
         }
 
         // Only regular menu items can be selected from a combo group.
         if (menuItem.isCombo()) {
-            throw new IllegalArgumentException("Combo selections must reference " +
-                    "regular menu items");
+            throw new IllegalArgumentException("Combo selections must reference " + "regular menu items");
         }
 
         if (selectionId == 0) {
@@ -55,13 +50,11 @@ public class OrderComboSelection {
     public void assignGeneratedId(int generatedId) {
 
         if (selectionId >= 0 || generatedId <= 0) {
-            throw new IllegalStateException("Only a new object can receive a " +
-                    "positive generated ID");
+            throw new IllegalStateException("Only a new object can receive a " + "positive generated ID");
         }
 
         this.selectionId = generatedId;
     }
-
 
     public int getSelectionId() {
         return selectionId;
@@ -86,8 +79,7 @@ public class OrderComboSelection {
     public void addCustomisation(OrderItemCustomisation customisation) {
 
         if (customisation == null) {
-            throw new IllegalArgumentException(
-                    "Customisation cannot be null");
+            throw new IllegalArgumentException("Customisation cannot be null");
         }
 
         /*
@@ -104,12 +96,12 @@ public class OrderComboSelection {
         }
 
         if (!validCustomisation) {
-            throw new IllegalArgumentException(
-                    "Customisation is not allowed for this combo component");
+            throw new IllegalArgumentException("Customisation is not allowed for this combo component");
         }
 
         for (OrderItemCustomisation existingCustomisation : selectedCustomisations) {
-            if (existingCustomisation.getOption().getOptionId() == customisation.getOption().getOptionId()) {
+            if (existingCustomisation.getOption().getOptionId()
+                    == customisation.getOption().getOptionId()) {
                 return; // If the customisation already exists, do nothing
             }
         }
@@ -122,10 +114,9 @@ public class OrderComboSelection {
      */
 
     public void removeCustomisation(int optionId) {
-        selectedCustomisations.removeIf(customisation ->
-                customisation.getOption().getOptionId() == optionId);
+        selectedCustomisations.removeIf(
+                customisation -> customisation.getOption().getOptionId() == optionId);
     }
-
 
     // Reconstruct an existing combo selection using its original additional price and
     // selected customisations.
@@ -137,16 +128,13 @@ public class OrderComboSelection {
             List<OrderItemCustomisation> customisations) {
 
         if (selectionId <= 0) {
-            throw new IllegalArgumentException(
-                    "Invalid saved selection ID");
+            throw new IllegalArgumentException("Invalid saved selection ID");
         }
 
-        OrderComboSelection selection = new OrderComboSelection(
-                selectionId, group, menuItem, additionalPrice);
+        OrderComboSelection selection = new OrderComboSelection(selectionId, group, menuItem, additionalPrice);
 
         // Restore the customer's original customisations.
-        selection.selectedCustomisations.addAll(
-                List.copyOf(customisations));
+        selection.selectedCustomisations.addAll(List.copyOf(customisations));
 
         return selection;
     }

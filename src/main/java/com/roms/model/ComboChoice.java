@@ -10,8 +10,7 @@ import java.math.BigDecimal;
 public class ComboChoice {
     private int choiceId;
 
-    // Menu item associated with this choice cannot
-    // be changed after the choice has been created.
+    // Menu item associated with this choice cannot be changed after the choice has been created.
     private final MenuItem menuItem;
 
     private BigDecimal additionalPrice;
@@ -46,13 +45,11 @@ public class ComboChoice {
     public void assignGeneratedId(int generatedId) {
 
         if (choiceId >= 0 || generatedId <= 0) {
-            throw new IllegalStateException("Only a new object can receive a " +
-                    "positive generated ID");
+            throw new IllegalStateException("Only a new object can receive a " + "positive generated ID");
         }
 
         this.choiceId = generatedId;
     }
-
 
     public int getChoiceId() {
         return choiceId;
@@ -68,7 +65,7 @@ public class ComboChoice {
 
     public void setAdditionalPrice(BigDecimal additionalPrice) {
 
-        if( additionalPrice == null || additionalPrice.signum() < 0){
+        if (additionalPrice == null || additionalPrice.signum() < 0) {
             throw new IllegalArgumentException("Invalid additional price");
         }
 

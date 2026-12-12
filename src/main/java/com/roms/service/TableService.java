@@ -1,13 +1,17 @@
 package com.roms.service;
 
 import com.roms.model.*;
+import com.roms.enums.UserRole;
 import com.roms.repository.*;
 import com.roms.enums.TableStatus;
+import com.roms.database.TransactionManager;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
 public class TableService {
+
+    private final AuthenticationService authenticationService;
 
     private final RestaurantTableRepository tableRepository;
     private final TableVisitRepository visitRepository;
@@ -16,281 +20,245 @@ public class TableService {
     public TableService(
             RestaurantTableRepository tableRepository,
             TableVisitRepository visitRepository,
-            OrderRepository orderRepository) {
+            OrderRepository orderRepository,
+            AuthenticationService authenticationService) {
 
         this.tableRepository = tableRepository;
         this.visitRepository = visitRepository;
         this.orderRepository = orderRepository;
+        this.authenticationService = java.util.Objects.requireNonNull(authenticationService);
     }
 
+    // TABLE RETRIEVAL
 
-    /*
-        ==============================
-                TABLE RETRIEVAL
-        ==============================
-    */
-
-    // -------- Get Table By ID --------
-
+    // Waiters and managers can retrieve a restaurant table by using its unique ID.
     public RestaurantTable getTableById(int tableId) {
 
-        // Retrieve the table using its unique ID.
-        // Throw an exception if the table does not exist.
-        return tableRepository.findById(tableId).orElseThrow(() ->
-                new IllegalArgumentException("Table does not exist"));
+        requireTableAccess();
+
+        return tableRepository
+                .findById(tableId)
+                .orElseThrow(() -> new IllegalArgumentException("Table does not exist"));
     }
 
-    // -------- Get All Tables --------
-
+    // Retrieves all registered restaurant tables regardless of their current status.
     public List<RestaurantTable> getAllTables() {
 
-        // Retrieve every table registered in the restaurant.
+        requireTableAccess();
+
         return tableRepository.findAll();
     }
 
-    // -------- Get Tables By Status --------
-
+    // Lists tables in the restaurant with the given status.
     public List<RestaurantTable> getTablesByStatus(TableStatus status) {
 
-        // Ensure that a table status has been provided.
+        requireTableAccess();
+
         if (status == null) {
             throw new IllegalArgumentException("Table status cannot be null");
         }
 
-        // Retrieve all tables with the requested status.
         return tableRepository.findByStatus(status);
     }
 
+    // VISIT RETRIEVAL
 
-    /*
-        ==============================
-                VISIT RETRIEVAL
-        ==============================
-    */
-
-    // -------- Get Visit By ID --------
-
+    // Checks on previous or existing customer visits based on the given visit ID.
     public TableVisit getVisitById(int visitId) {
 
-        // Retrieve the customer visit using its unique ID.
-        // Throw an exception if the visit does not exist.
-        return visitRepository.findById(visitId).orElseThrow(
-                () -> new IllegalArgumentException("Customer visit does not exist"));
+        requireTableAccess();
+
+        return visitRepository
+                .findById(visitId)
+                .orElseThrow(() -> new IllegalArgumentException("Customer visit does not exist"));
     }
 
-    // -------- Get Open Visit By Table --------
-
+    // Returns the open TableVisit that is currently associated with the given restaurant table.
     public TableVisit getOpenVisitByTable(int tableId) {
 
-        // Verify that the restaurant table exists.
+        requireTableAccess();
+
         getTableById(tableId);
 
-        // Retrieve the current open visit belonging to the table.
-        return visitRepository.findOpenByTableId(tableId).orElseThrow(
-                () -> new IllegalStateException("Table does not have an open visit"));
+        return visitRepository
+                .findOpenByTableId(tableId)
+                .orElseThrow(() -> new IllegalStateException("Table does not have an open visit"));
     }
 
-    // -------- Get Visits By Table --------
-
+    // Lists current and previous customer visits on a table.
     public List<TableVisit> getVisitsByTable(int tableId) {
 
-        // Verify that the restaurant table exists.
+        requireTableAccess();
+
         getTableById(tableId);
 
-        // Retrieve all previous and current customer visits associated with this table.
         return visitRepository.findByTableId(tableId);
-
     }
 
+    // TABLE MANAGEMENT
 
-    /*
-        ==============================
-                TABLE MANAGEMENT
-        ==============================
-    */
-
-    // -------- Add Table --------
-
+    // Enables a manager to register a vacant restaurant table with a unique table number.
     public void addTable(RestaurantTable table) {
+
+        authenticationService.requireManager();
 
         if (table == null) {
             throw new IllegalArgumentException("Restaurant table cannot be null");
         }
 
-        // A newly created table must have a temporary ID.
         if (table.getTableId() >= 0) {
             throw new IllegalArgumentException("New table must have a temporary ID");
         }
 
-        // Prevent two restaurant tables from having the same table number.
         if (tableRepository.existsByTableNumber(table.getTableNumber())) {
             throw new IllegalArgumentException("Table number already exists");
         }
 
-        // A newly registered table must initially be vacant because no customers
-        // have been seated at it yet.
         if (table.getStatus() != TableStatus.VACANT) {
             throw new IllegalArgumentException("New tables must initially be vacant");
         }
 
-        // Save the newly registered table.
         tableRepository.insert(table);
     }
 
-    // -------- Update Table Capacity --------
-
+    // Allows managers to update seating capacity on unused tables.
     public void updateTableCapacity(int tableId, int capacity) {
 
-        // Retrieve the table whose capacity will be changed.
+        authenticationService.requireManager();
+
         RestaurantTable table = getTableById(tableId);
 
-        // Only allow capacity changes while the table is vacant.
-        // This avoids changing seating arrangements while
-        // customers occupy or have reserved the table.
+        // Do not alter the seating capacity of the table if customers are already seated, or if
+        // a table has been reserved.
         if (table.getStatus() != TableStatus.VACANT) {
-            throw new IllegalStateException("Only vacant tables can have " +
-                    "their capacity changed");
+            throw new IllegalStateException("Only vacant tables can have " + "their capacity changed");
         }
 
-        // Ensure that the table has no unsettled customer visit.
         if (visitRepository.existsOpenVisitByTableId(tableId)) {
             throw new IllegalStateException("Table still has an open customer visit");
         }
 
-        // Assign the new seating capacity.
-        // The model ensures that the capacity is positive.
         table.setCapacity(capacity);
 
-        // Save the updated table.
         tableRepository.update(table);
-
     }
 
-    // -------- Reserve Table --------
-
+    // Reserves an unused restaurant table with no customer visit in progress.
     public void reserveTable(int tableId) {
 
-        // Retrieve the table that will be reserved.
+        requireTableAccess();
+
         RestaurantTable table = getTableById(tableId);
 
-        // Only vacant tables can be reserved.
         if (table.getStatus() != TableStatus.VACANT) {
             throw new IllegalStateException("Only vacant tables can be reserved");
         }
 
-        // Ensure that the table has no open customer visit.
         if (visitRepository.existsOpenVisitByTableId(tableId)) {
             throw new IllegalStateException("Table still has an open customer visit");
         }
 
-        // Save the new reservation status.
         tableRepository.updateStatus(tableId, TableStatus.RESERVED);
     }
 
-    // -------- Cancel Reservation --------
-
+    // Sets an unused, reserved table back to vacant status.
     public void cancelReservation(int tableId) {
 
-        // Retrieve the reserved table.
+        requireTableAccess();
+
         RestaurantTable table = getTableById(tableId);
 
-        // A reservation can only be cancelled if the table is currently reserved.
         if (table.getStatus() != TableStatus.RESERVED) {
             throw new IllegalStateException("Table is not reserved");
         }
 
-        // Prevent a table with an open visit from becoming vacant.
         if (visitRepository.existsOpenVisitByTableId(tableId)) {
             throw new IllegalStateException("Table still has an open customer visit");
         }
 
-        // Make the table available for other customers.
         tableRepository.updateStatus(tableId, TableStatus.VACANT);
-
     }
 
-    // -------- Release Table --------
-
+    // Once a customer visit at a table has ended, resets the table back to vacant status.
     public void releaseTable(int tableId) {
 
-        // Retrieve the table that the customers have left.
+        requireTableAccess();
+
         RestaurantTable table = getTableById(tableId);
 
-        // Only occupied tables can be released.
         if (table.getStatus() != TableStatus.OCCUPIED) {
             throw new IllegalStateException("Only occupied tables can be released");
         }
 
-        // Prevent the table from becoming vacant if its
-        // current customer visit has not been closed.
         if (visitRepository.existsOpenVisitByTableId(tableId)) {
-            throw new IllegalStateException("Close the customer visit before " +
-                    "releasing the table");
+            throw new IllegalStateException("Close the customer visit before " + "releasing the table");
         }
 
-        // Mark the table as vacant so that new customers can be seated at it.
         tableRepository.updateStatus(tableId, TableStatus.VACANT);
-
     }
 
-    /*
-        ==============================
-                VISIT MANAGEMENT
-        ==============================
-    */
+    // VISIT MANAGEMENT
 
-    // -------- Open Customer Visit --------
-
+    // Places customers at a table, thus creating a visit.
     public TableVisit openVisit(int tableId) {
 
-        // Retrieve the table at which customers will be seated.
-        RestaurantTable table = getTableById(tableId);
+        requireTableAccess();
 
-        // Customers can only begin a new visit at a vacant or reserved table.
-        if (table.getStatus() != TableStatus.VACANT &&
-                table.getStatus() != TableStatus.RESERVED) {
+        return TransactionManager.inTransaction(() -> {
+            RestaurantTable table = getTableById(tableId);
 
-            throw new IllegalStateException("Table is already occupied");
-        }
+            if (table.getStatus() != TableStatus.VACANT && table.getStatus() != TableStatus.RESERVED) {
 
-        // Ensure that the table does not already have an open customer visit.
-        if (visitRepository.existsOpenVisitByTableId(tableId)) {
-            throw new IllegalStateException("Table already has an open customer visit");
-        }
+                throw new IllegalStateException("Table is already occupied");
+            }
 
-        // Mark the retrieved table as occupied.
-        table.setStatus(TableStatus.OCCUPIED);
+            if (visitRepository.existsOpenVisitByTableId(tableId)) {
 
-        // Create a new customer visit using the current time.
-        TableVisit visit = new TableVisit(table, LocalDateTime.now());
+                throw new IllegalStateException("Table already has an open customer visit");
+            }
 
-        // Save the new customer visit.
-        visitRepository.insert(visit);
+            table.setStatus(TableStatus.OCCUPIED);
 
-        // Save the table's new occupancy status.
-        tableRepository.updateStatus(tableId, TableStatus.OCCUPIED);
+            TableVisit visit = new TableVisit(table, LocalDateTime.now());
 
-        // Return the newly created visit.
-        return visit;
+            /*
+            The same database transaction stores both the new visit and the occupied table
+            status. The visit insert is also rolled back if saving the occupied table status
+            fails. Otherwise, the table could appear reserved or vacant, even if there is an
+            open customer visit.
+            */
+
+            visitRepository.insert(visit);
+
+            tableRepository.updateStatus(tableId, TableStatus.OCCUPIED);
+
+            // The permanent visit ID will be assigned after
+            // the transaction has been successfully committed.
+            return visit;
+        });
     }
 
-    // -------- Close Visit Without Bill --------
-
+    // If a customer visit contains no orders or if all its orders have been cancelled, it
+    // closes the visit without issuing a bill. Until releaseTable() is called separately, the
+    // table remains occupied.
     public void closeVisitWithoutBill(int visitId) {
 
-        // Retrieve the customer visit that will be closed.
-        TableVisit visit = getVisitById(visitId);
+        requireTableAccess();
 
-        // Retrieve every order placed during this visit.
-        List<Order> orders = orderRepository.findByVisitId(visitId);
+        TransactionManager.inTransaction(() -> {
+            TableVisit visit = getVisitById(visitId);
 
-        // Close the visit without generating a bill.
-        // The TableVisit class ensures that the visit contains no orders
-        // or only cancelled orders.
-        visit.closeWithoutBill(orders, LocalDateTime.now());
+            List<Order> orders = orderRepository.findByVisitId(visitId);
 
-        // Save the visit's closing time.
-        visitRepository.update(visit);
+            visit.closeWithoutBill(orders, LocalDateTime.now());
 
+            visitRepository.update(visit);
+        });
+    }
+
+    // Only waiters and managers can perform these operations.
+    private void requireTableAccess() {
+
+        authenticationService.requireRole(UserRole.WAITER, UserRole.MANAGER);
     }
 }

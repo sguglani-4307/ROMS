@@ -10,7 +10,6 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 
-
 /*
  * The purpose of this class is to store and retrieve menu categories.
  * Categories are saved independently of their menu items and can be made
@@ -20,39 +19,28 @@ import java.util.Optional;
 public class JdbcMenuCategoryRepository implements MenuCategoryRepository {
     // Store the common SELECT statement so that retrieval methods can reuse it
     // with different conditions.
-    private static final String SELECT =
-            "SELECT category_id, name, active FROM menu_category";
+    private static final String SELECT = "SELECT category_id, name, active FROM menu_category";
 
     // Reconstruct an existing object using its permanent database ID.
 
     // Reconstruct the model object using the values and permanent ID stored in
     // the database.
     private static MenuCategory map(ResultSet row) throws SQLException {
-        return new MenuCategory(
-                row.getInt("category_id"),
-                row.getString("name"),
-                row.getBoolean("active"));
+        return new MenuCategory(row.getInt("category_id"), row.getString("name"), row.getBoolean("active"));
     }
-
 
     // Retrieve the object associated with the supplied permanent ID. Return an
     // empty Optional if it does not exist.
     @Override
     public Optional<MenuCategory> findById(int id) {
-        return JdbcSupport.one(
-                SELECT + " WHERE category_id = ?", JdbcMenuCategoryRepository::map, id
-        );
+        return JdbcSupport.one(SELECT + " WHERE category_id = ?", JdbcMenuCategoryRepository::map, id);
     }
-
 
     // Retrieve all records, including inactive or unavailable records where applicable.
     @Override
     public List<MenuCategory> findAll() {
-        return JdbcSupport.query(
-                SELECT + " ORDER BY category_id", JdbcMenuCategoryRepository::map
-        );
+        return JdbcSupport.query(SELECT + " ORDER BY category_id", JdbcMenuCategoryRepository::map);
     }
-
 
     // Determine whether a record with the supplied ID exists.
     @Override
@@ -60,14 +48,11 @@ public class JdbcMenuCategoryRepository implements MenuCategoryRepository {
         return JdbcSupport.exists("SELECT 1 FROM menu_category WHERE category_id = ?", id);
     }
 
-
     // Determine whether a record with the supplied name exists, ignoring
     // leading and trailing spaces through TRIM and trim().
     @Override
     public boolean existsByName(String name) {
-        return JdbcSupport.exists(
-                "SELECT 1 FROM menu_category WHERE TRIM(name) = ? LIMIT 1", name.trim()
-        );
+        return JdbcSupport.exists("SELECT 1 FROM menu_category WHERE TRIM(name) = ? LIMIT 1", name.trim());
     }
 
     // Let MySQL generate the ID instead of inserting the temporary ID.
@@ -102,8 +87,7 @@ public class JdbcMenuCategoryRepository implements MenuCategoryRepository {
                     "UPDATE menu_category SET name = ?, active = ? WHERE category_id = ?",
                     category.getName().trim(),
                     category.isActive(),
-                    category.getCategoryId()
-            );
+                    category.getCategoryId());
 
             // An update affecting no rows may mean that the values were
             // unchanged. Check whether the record exists before reporting a

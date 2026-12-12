@@ -28,11 +28,7 @@ import java.util.Optional;
 public class JdbcRestaurantTableRepository implements RestaurantTableRepository {
 
     // Common SQL statement used when retrieving restaurant tables.
-    private static final String SELECT =
-            "SELECT table_id, table_number, capacity, status FROM restaurant_table";
-
-
-    // -------- Map Restaurant Table --------
+    private static final String SELECT = "SELECT table_id, table_number, capacity, status FROM restaurant_table";
 
     /*
      * Reconstruct a RestaurantTable object using the attributes
@@ -48,12 +44,8 @@ public class JdbcRestaurantTableRepository implements RestaurantTableRepository 
                 row.getInt("table_id"),
                 row.getInt("table_number"),
                 row.getInt("capacity"),
-                TableStatus.valueOf(row.getString("status"))
-        );
+                TableStatus.valueOf(row.getString("status")));
     }
-
-
-    // -------- Find Restaurant Table By ID --------
 
     // Retrieve the restaurant table associated with the supplied ID.
     // Return an empty Optional if the table does not exist.
@@ -61,24 +53,16 @@ public class JdbcRestaurantTableRepository implements RestaurantTableRepository 
     @Override
     public Optional<RestaurantTable> findById(int id) {
 
-        return JdbcSupport.one(SELECT + " WHERE table_id = ?",
-                JdbcRestaurantTableRepository::map, id);
+        return JdbcSupport.one(SELECT + " WHERE table_id = ?", JdbcRestaurantTableRepository::map, id);
     }
-
-
-    // -------- Find All Restaurant Tables --------
 
     // Retrieve all restaurant tables regardless of their status.
 
     @Override
     public List<RestaurantTable> findAll() {
 
-        return JdbcSupport.query(SELECT + " ORDER BY table_id",
-                JdbcRestaurantTableRepository::map);
+        return JdbcSupport.query(SELECT + " ORDER BY table_id", JdbcRestaurantTableRepository::map);
     }
-
-
-    // -------- Exists By ID --------
 
     // Determine whether a restaurant table with the supplied ID
     // exists in the database.
@@ -86,12 +70,8 @@ public class JdbcRestaurantTableRepository implements RestaurantTableRepository 
     @Override
     public boolean existsById(int id) {
 
-        return JdbcSupport.exists("SELECT 1 FROM restaurant_table " +
-                "WHERE table_id = ?", id);
+        return JdbcSupport.exists("SELECT 1 FROM restaurant_table " + "WHERE table_id = ?", id);
     }
-
-
-    // -------- Find Restaurant Tables By Status --------
 
     /*
      * Retrieve all restaurant tables that have the supplied status.
@@ -104,12 +84,8 @@ public class JdbcRestaurantTableRepository implements RestaurantTableRepository 
     public List<RestaurantTable> findByStatus(TableStatus status) {
 
         return JdbcSupport.query(
-                SELECT + " WHERE status = ? ORDER BY table_number",
-                JdbcRestaurantTableRepository::map, status.name());
+                SELECT + " WHERE status = ? ORDER BY table_number", JdbcRestaurantTableRepository::map, status.name());
     }
-
-
-    // -------- Exists By Table Number --------
 
     // Determine whether the supplied table number is already
     // associated with an existing restaurant table.
@@ -117,12 +93,8 @@ public class JdbcRestaurantTableRepository implements RestaurantTableRepository 
     @Override
     public boolean existsByTableNumber(int tableNumber) {
 
-        return JdbcSupport.exists(
-                "SELECT 1 FROM restaurant_table WHERE table_number = ?", tableNumber);
+        return JdbcSupport.exists("SELECT 1 FROM restaurant_table WHERE table_number = ?", tableNumber);
     }
-
-
-    // -------- Update Restaurant Table Status --------
 
     /*
      * Update the status of an existing restaurant table without
@@ -138,11 +110,8 @@ public class JdbcRestaurantTableRepository implements RestaurantTableRepository 
         JdbcSupport.requireSaved(tableId);
 
         TransactionManager.inTransaction(() -> {
-
             int count = JdbcSupport.update(
-                    "UPDATE restaurant_table SET status = ? WHERE table_id = ?",
-                    status.name(), tableId);
-
+                    "UPDATE restaurant_table SET status = ? WHERE table_id = ?", status.name(), tableId);
 
             // An update affecting zero records does not necessarily
             // mean that the table does not exist, since its existing
@@ -154,9 +123,6 @@ public class JdbcRestaurantTableRepository implements RestaurantTableRepository 
             }
         });
     }
-
-
-    // -------- Insert Restaurant Table --------
 
     /*
      * Insert a newly created restaurant table into the database.
@@ -172,16 +138,11 @@ public class JdbcRestaurantTableRepository implements RestaurantTableRepository 
         JdbcSupport.requireNew(table.getTableId());
 
         TransactionManager.inTransaction(() -> {
-
             int id = JdbcSupport.insert(
-                    "INSERT INTO restaurant_table " +
-                            "(table_number, capacity, status) VALUES (?, ?, ?)",
-
+                    "INSERT INTO restaurant_table " + "(table_number, capacity, status) VALUES (?, ?, ?)",
                     table.getTableNumber(),
                     table.getCapacity(),
-                    table.getStatus().name()
-            );
-
+                    table.getStatus().name());
 
             // Replace the temporary ID only after the successful
             // completion of the transaction.
@@ -189,9 +150,6 @@ public class JdbcRestaurantTableRepository implements RestaurantTableRepository 
             TransactionManager.afterCommit(() -> table.assignGeneratedId(id));
         });
     }
-
-
-    // -------- Update Restaurant Table --------
 
     /*
      * Save changes made to an existing restaurant table.
@@ -206,16 +164,11 @@ public class JdbcRestaurantTableRepository implements RestaurantTableRepository 
         JdbcSupport.requireSaved(table.getTableId());
 
         TransactionManager.inTransaction(() -> {
-
             int count = JdbcSupport.update(
-                    "UPDATE restaurant_table SET capacity = ?, status = ? " +
-                            "WHERE table_id = ?",
-
+                    "UPDATE restaurant_table SET capacity = ?, status = ? " + "WHERE table_id = ?",
                     table.getCapacity(),
                     table.getStatus().name(),
-                    table.getTableId()
-            );
-
+                    table.getTableId());
 
             // Ensure that the record being updated exists
             // within the database.

@@ -29,7 +29,6 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
 
     private final DiscountRepository discounts = new JdbcDiscountRepository();
 
-
     /*
      * Retrieve customer visits along with their associated bills.
      *
@@ -41,14 +40,10 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
      * for the retrieved customer visit.
      */
 
-    private static final String SELECT =
-            "SELECT v.visit_id, v.table_id, v.opened_at, v.closed_at, " +
-                    "v.discount_id, b.visit_id AS bill_id, b.subtotal, " +
-                    "b.discount_amount, b.tax_amount, b.total " +
-                    "FROM table_visit v LEFT JOIN bill b ON b.visit_id = v.visit_id";
-
-
-    // -------- Find Customer Visits --------
+    private static final String SELECT = "SELECT v.visit_id, v.table_id, v.opened_at, v.closed_at, "
+            + "v.discount_id, b.visit_id AS bill_id, b.subtotal, "
+            + "b.discount_amount, b.tax_amount, b.total "
+            + "FROM table_visit v LEFT JOIN bill b ON b.visit_id = v.visit_id";
 
     /*
      * Retrieve customer visits based on the conditions supplied
@@ -76,7 +71,6 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
                 tableMap.put(table.getTableId(), table);
             }
 
-
             // Associate each discount ID with its corresponding
             // Discount object to avoid repeatedly retrieving
             // individual discounts from the database.
@@ -88,15 +82,12 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
                 discountMap.put(discount.getDiscountId(), discount);
             }
 
-
             // Retrieve the customer visits that satisfy the
             // supplied conditions and reconstruct their associated
             // bills where applicable.
 
             return JdbcSupport.query(
-
                     SELECT + where + " ORDER BY v.visit_id",
-
                     r -> {
 
                         /*
@@ -109,14 +100,13 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
                          * of recalculating them.
                          */
 
-                        Bill bill =
-                                r.getObject("bill_id") == null ? null :
-                                        new Bill(r.getBigDecimal("subtotal"),
-                                                r.getBigDecimal("discount_amount"),
-                                                r.getBigDecimal("tax_amount"),
-                                                r.getBigDecimal("total")
-                        );
-
+                        Bill bill = r.getObject("bill_id") == null
+                                ? null
+                                : new Bill(
+                                        r.getBigDecimal("subtotal"),
+                                        r.getBigDecimal("discount_amount"),
+                                        r.getBigDecimal("tax_amount"),
+                                        r.getBigDecimal("total"));
 
                         /*
                          * Reconstruct the customer visit using the
@@ -133,17 +123,11 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
                                 r.getObject("opened_at", LocalDateTime.class),
                                 r.getObject("closed_at", LocalDateTime.class),
                                 discountMap.get(r.getInt("discount_id")),
-                                bill
-                        );
+                                bill);
                     },
-
-                    args
-            );
+                    args);
         });
     }
-
-
-    // -------- Find Customer Visit By ID --------
 
     // Retrieve the customer visit associated with the supplied ID.
     // Return an empty Optional if the visit does not exist.
@@ -154,9 +138,6 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
         return find(" WHERE v.visit_id = ?", id).stream().findFirst();
     }
 
-
-    // -------- Find All Customer Visits --------
-
     // Retrieve all customer visits regardless of whether
     // they are ongoing or have been completed.
 
@@ -166,9 +147,6 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
         return find("");
     }
 
-
-    // -------- Find All Open Customer Visits --------
-
     // A customer visit is considered open if a closing
     // date and time has not yet been assigned to it.
 
@@ -177,9 +155,6 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
 
         return find(" WHERE v.closed_at IS NULL");
     }
-
-
-    // -------- Find Open Customer Visit By Table ID --------
 
     /*
      * Retrieve the ongoing customer visit associated with
@@ -192,13 +167,9 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
     @Override
     public Optional<TableVisit> findOpenByTableId(int id) {
 
-        return find(
-                " WHERE v.table_id = ? AND v.closed_at IS NULL", id)
-                .stream().findFirst();
+        return find(" WHERE v.table_id = ? AND v.closed_at IS NULL", id).stream()
+                .findFirst();
     }
-
-
-    // -------- Find Customer Visits By Table ID --------
 
     // Retrieve all ongoing and completed customer visits
     // associated with the supplied restaurant table.
@@ -209,21 +180,14 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
         return find(" WHERE v.table_id = ?", id);
     }
 
-
-    // -------- Exists By ID --------
-
     // Determine whether a customer visit with the supplied
     // ID exists within the database.
 
     @Override
     public boolean existsById(int id) {
 
-        return JdbcSupport.exists(
-                "SELECT 1 FROM table_visit WHERE visit_id = ?", id);
+        return JdbcSupport.exists("SELECT 1 FROM table_visit WHERE visit_id = ?", id);
     }
-
-
-    // -------- Exists Open Customer Visit By Table ID --------
 
     // Determine whether the supplied restaurant table
     // is already associated with an ongoing customer visit.
@@ -231,12 +195,8 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
     @Override
     public boolean existsOpenVisitByTableId(int id) {
 
-        return JdbcSupport.exists("SELECT 1 FROM table_visit " +
-                        "WHERE table_id = ? AND closed_at IS NULL", id);
+        return JdbcSupport.exists("SELECT 1 FROM table_visit " + "WHERE table_id = ? AND closed_at IS NULL", id);
     }
-
-
-    // -------- Get Discount ID --------
 
     /*
      * Determine the value to be stored in the discount_id
@@ -256,7 +216,6 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
             return null;
         }
 
-
         // Ensure that the discount associated with the visit
         // has already been saved to the database.
 
@@ -266,9 +225,6 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
 
         return id;
     }
-
-
-    // -------- Insert Customer Visit --------
 
     /*
      * Insert a newly created customer visit into the database.
@@ -282,12 +238,10 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
 
         JdbcSupport.requireNew(visit.getVisitId());
 
-
         if (!visit.isOpen() || visit.getBill() != null) {
 
             throw new RepositoryException("New visit must be open");
         }
-
 
         TransactionManager.inTransaction(() -> {
 
@@ -296,20 +250,14 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
 
             JdbcSupport.requireSaved(visit.getTable().getTableId());
 
-
             // Insert the customer visit and retrieve the
             // permanent ID generated by MySQL.
 
             int id = JdbcSupport.insert(
-
-                    "INSERT INTO table_visit " +
-                            "(table_id, opened_at, discount_id) VALUES (?, ?, ?)",
-
+                    "INSERT INTO table_visit " + "(table_id, opened_at, discount_id) VALUES (?, ?, ?)",
                     visit.getTable().getTableId(),
                     visit.getOpenedAt(),
-                    discountId(visit)
-            );
-
+                    discountId(visit));
 
             // Replace the temporary ID only after the
             // successful completion of the transaction.
@@ -317,9 +265,6 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
             TransactionManager.afterCommit(() -> visit.assignGeneratedId(id));
         });
     }
-
-
-    // -------- Update Customer Visit --------
 
     /*
      * Save changes made to an existing customer visit.
@@ -336,7 +281,6 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
         JdbcSupport.requireSaved(visit.getVisitId());
 
         TransactionManager.inTransaction(() -> {
-
             int id = visit.getVisitId();
 
             /*
@@ -352,15 +296,12 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
              */
 
             boolean open = JdbcSupport.one(
-
-                    "SELECT closed_at IS NULL FROM table_visit " +
-                            "WHERE visit_id = ? AND table_id = ? FOR UPDATE",
-
-                    r -> r.getBoolean(1), id,
-                    visit.getTable().getTableId()
-
-            ).orElseThrow(() -> new RepositoryException("Visit not found"));
-
+                            "SELECT closed_at IS NULL FROM table_visit "
+                                    + "WHERE visit_id = ? AND table_id = ? FOR UPDATE",
+                            r -> r.getBoolean(1),
+                            id,
+                            visit.getTable().getTableId())
+                    .orElseThrow(() -> new RepositoryException("Visit not found"));
 
             // Prevent further modifications to a customer visit
             // that has already been closed in the database.
@@ -370,19 +311,19 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
                 throw new RepositoryException("Visit already closed");
             }
 
-
             // Update the closing date and time and the discount
             // currently associated with the customer visit.
 
-            JdbcSupport.update("UPDATE table_visit SET closed_at = ?, discount_id = ? " +
-                    "WHERE visit_id = ?", visit.getClosedAt(), discountId(visit), id);
-
+            JdbcSupport.update(
+                    "UPDATE table_visit SET closed_at = ?, discount_id = ? " + "WHERE visit_id = ?",
+                    visit.getClosedAt(),
+                    discountId(visit),
+                    id);
 
             // Determine whether a final bill needs to be
             // inserted for the customer visit.
 
             Bill bill = visit.getBill();
-
 
             if (bill != null) {
 
@@ -394,7 +335,6 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
                     throw new RepositoryException("Cannot store a final bill for an open visit");
                 }
 
-
                 // Store the final bill using its calculated
                 // monetary values.
                 //
@@ -402,11 +342,14 @@ public class JdbcTableVisitRepository implements TableVisitRepository {
                 // of the bill record, ensuring that a visit
                 // can only have one final bill.
 
-                JdbcSupport.update("INSERT INTO bill " +
-                                "(visit_id, subtotal, discount_amount, tax_amount, total) " +
-                                "VALUES (?, ?, ?, ?, ?)",
-                        id, bill.subtotal(), bill.discountAmount(), bill.taxAmount(), bill.total()
-                );
+                JdbcSupport.update(
+                        "INSERT INTO bill " + "(visit_id, subtotal, discount_amount, tax_amount, total) "
+                                + "VALUES (?, ?, ?, ?, ?)",
+                        id,
+                        bill.subtotal(),
+                        bill.discountAmount(),
+                        bill.taxAmount(),
+                        bill.total());
             }
         });
     }

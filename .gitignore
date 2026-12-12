@@ -58,3 +58,21 @@ Thumbs.db
 
 ### ZIP backups ###
 *.zip
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Eclipse
+.classpath
+.project
+.settings/
+
+# Maven build output
+target/
+
+# Local environment variables
+.env
+.env.*

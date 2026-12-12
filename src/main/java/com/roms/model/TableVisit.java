@@ -21,7 +21,7 @@ public class TableVisit {
         this(TemporaryIds.next(), table, openedAt);
     }
 
-    // Initialize a visit using the supplied ID.
+    // Initialise a visit using the supplied ID.
     public TableVisit(int visitId, RestaurantTable table, LocalDateTime openedAt) {
 
         // Every visit must belong to a table and
@@ -49,16 +49,13 @@ public class TableVisit {
     public void assignGeneratedId(int generatedId) {
 
         if (visitId >= 0 || generatedId <= 0) {
-            throw new IllegalStateException("Only a new object can receive a " +
-                    "positive generated ID");
+            throw new IllegalStateException("Only a new object can receive a " + "positive generated ID");
         }
 
         this.visitId = generatedId;
     }
 
-    // -------- Getters --------
-
-    // -------- Getters --------
+    // Getters
 
     public int getVisitId() {
         return visitId;
@@ -89,8 +86,6 @@ public class TableVisit {
         return closedAt == null;
     }
 
-    // -------- Assign Discount --------
-
     public void setDiscount(Discount discount) {
 
         // Discounts cannot be changed after
@@ -107,8 +102,6 @@ public class TableVisit {
         // Assigning null removes the existing discount.
         this.discount = discount;
     }
-
-    // -------- Finalise Bill --------
 
     public void finaliseBill(Bill bill, List<Order> orders, LocalDateTime closedAt) {
 
@@ -147,8 +140,6 @@ public class TableVisit {
         this.closedAt = closedAt;
     }
 
-    // -------- Validate Orders For Billing --------
-
     private BigDecimal validateOrdersForBilling(List<Order> orders, LocalDateTime closedAt) {
 
         if (orders == null || orders.isEmpty()) {
@@ -170,8 +161,7 @@ public class TableVisit {
 
                 // The visit cannot be closed before the order was cancelled.
                 if (closedAt.isBefore(order.getClosedAt())) {
-                    throw new IllegalArgumentException("Visit cannot close " +
-                            "before an order was cancelled");
+                    throw new IllegalArgumentException("Visit cannot close " + "before an order was cancelled");
                 }
                 continue;
             }
@@ -193,7 +183,6 @@ public class TableVisit {
         return subtotal;
     }
 
-    // -------- Close Visit Without Payment --------
     // In case a customer leaves without ordering anything
     // or cancels it before preparation begins
     public void closeWithoutBill(List<Order> orders, LocalDateTime closedAt) {
@@ -217,23 +206,19 @@ public class TableVisit {
             validateOrderOwnership(order);
 
             if (order.getStatus() != OrderStatus.CANCELLED) {
-                throw new IllegalStateException("Visit contains " +
-                        "non-cancelled orders");
+                throw new IllegalStateException("Visit contains " + "non-cancelled orders");
             }
 
             // Ensure that the visit is not being closed before
             // the order was cancelled.
             if (closedAt.isBefore(order.getClosedAt())) {
-                throw new IllegalArgumentException("Visit cannot close" +
-                        " before an order was cancelled");
+                throw new IllegalArgumentException("Visit cannot close" + " before an order was cancelled");
             }
         }
 
         // Close the visit without creating a bill.
         this.closedAt = closedAt;
     }
-
-    // -------- Validate Order Ownership --------
 
     private void validateOrderOwnership(Order order) {
 
@@ -243,8 +228,6 @@ public class TableVisit {
             throw new IllegalArgumentException("Order does not belong to this visit");
         }
     }
-
-    // -------- Validate Closing Time --------
 
     private void validateClosingTime(LocalDateTime closedAt) {
 
@@ -256,11 +239,15 @@ public class TableVisit {
 
     // Reconstruct an existing customer visit using the information stored in the database
     // without reopening the visit or recalculating its bill.
-    public static TableVisit restore(int visitId, RestaurantTable table,
-            LocalDateTime openedAt, LocalDateTime closedAt, Discount discount, Bill bill) {
+    public static TableVisit restore(
+            int visitId,
+            RestaurantTable table,
+            LocalDateTime openedAt,
+            LocalDateTime closedAt,
+            Discount discount,
+            Bill bill) {
 
-        if (visitId <= 0 || (closedAt != null && openedAt != null
-                && closedAt.isBefore(openedAt))) {
+        if (visitId <= 0 || (closedAt != null && openedAt != null && closedAt.isBefore(openedAt))) {
 
             throw new IllegalArgumentException("Invalid saved visit");
         }

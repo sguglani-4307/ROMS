@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<BorderPane xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.roms.ui.WorkspaceController" prefWidth="1120" prefHeight="760">
+    <top><HBox styleClass="header" alignment="CENTER_LEFT" spacing="12"><Label text="ROMS" styleClass="brand"/><Label fx:id="identity" styleClass="identity"/><Region HBox.hgrow="ALWAYS"/><HBox fx:id="headerActions" spacing="8"/></HBox></top>
+    <left><VBox fx:id="navigation" styleClass="navigation" spacing="8" prefWidth="205"/></left>
+    <center><VBox fx:id="content" styleClass="content" spacing="14"/></center>
+    <bottom><Label fx:id="status" styleClass="status" maxWidth="Infinity" text="Ready"/></bottom>
+</BorderPane>

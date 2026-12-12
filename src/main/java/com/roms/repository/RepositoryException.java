@@ -1,29 +1,20 @@
 package com.roms.repository;
 
 /*
- * The purpose of this class is to handle exceptions related
- * to database operations.
+ * This class handles exceptions related to database operations.
  *
- * Since SQLException is a checked exception, we would
- * otherwise have to handle or declare it within the service
- * layer. To avoid making the service layer dependent on
- * JDBC-specific exceptions, we wrap these exceptions
- * within our RepositoryException class.
+ * Instead of handling or declaring SQLException within the service since it is a checked exception
+ * layer, we wrap these exceptions to avoid making the service layer dependent on JDBC-specific exceptions
+ * inside our RepositoryException class.
+ * By extending RuntimeException, we make RepositoryException an unchecked exception,
+ * so that we are not required to catch or explicitly declare it whenever a method throws it.
  *
- * By extending RuntimeException, we make RepositoryException
- * an unchecked exception, which means that we are not
- * required to explicitly declare or catch it whenever
- * a method throws it.
- *
- * Having a separate class for repository exceptions also
- * allows us to differentiate between errors related to
- * database operations, validation errors and other
- * exceptions that may occur within our application.
+ * Using a distinct class for repository exceptions additionally enables distinguishing errors associated with
+ * validation errors, database operations, and other exceptions that can occur in our application.
  *
  */
 
 public class RepositoryException extends RuntimeException {
-
 
     // This constructor is used when we encounter a problem related to a
     // database operation that is not caused by another exception.

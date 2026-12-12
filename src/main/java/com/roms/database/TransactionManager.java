@@ -33,8 +33,7 @@ public final class TransactionManager {
 
     // Prevent the creation of objects of this class since all
     // of its methods are static.
-    private TransactionManager() {
-    }
+    private TransactionManager() {}
 
     /*
      * ThreadLocal allows each thread within our application to
@@ -46,8 +45,7 @@ public final class TransactionManager {
      */
     private static final ThreadLocal<Context> CURRENT = new ThreadLocal<>();
 
-
-    // -------- Transaction Context --------
+    // Transaction Context
 
     /*
      * Represents an ongoing database transaction.
@@ -76,8 +74,7 @@ public final class TransactionManager {
         }
     }
 
-
-    // -------- SQL Work Interface --------
+    // SQL Work Interface
 
     /*
      * Represents an operation that needs access to the database
@@ -95,9 +92,6 @@ public final class TransactionManager {
 
         T execute(Connection connection) throws SQLException;
     }
-
-
-    // -------- Perform Transaction --------
 
     /*
      * Perform the supplied operation as part of a database transaction.
@@ -217,9 +211,6 @@ public final class TransactionManager {
         }
     }
 
-
-    // -------- Perform Transaction Without Return Value --------
-
     /*
      * Overloaded version of inTransaction() used when performing
      * operations that do not need to return a value.
@@ -235,15 +226,11 @@ public final class TransactionManager {
     public static void inTransaction(Runnable work) {
 
         inTransaction(() -> {
-
             work.run();
 
             return null;
         });
     }
-
-
-    // -------- Obtain Database Connection --------
 
     /*
      * Provides a database connection to the supplied operation.
@@ -276,8 +263,7 @@ public final class TransactionManager {
                 // back if the database operation fails.
                 context.rollbackOnly = true;
 
-                throw new RepositoryException(
-                        "Database operation failed", e);
+                throw new RepositoryException("Database operation failed", e);
 
             } catch (RuntimeException | Error e) {
 
@@ -291,20 +277,15 @@ public final class TransactionManager {
 
         // Establish a separate database connection if the operation
         // does not belong to an existing transaction.
-        try (Connection connection =
-                     DatabaseConnection.getConnection()) {
+        try (Connection connection = DatabaseConnection.getConnection()) {
 
             return work.execute(connection);
 
         } catch (SQLException e) {
 
-            throw new RepositoryException(
-                    "Database operation failed", e);
+            throw new RepositoryException("Database operation failed", e);
         }
     }
-
-
-    // -------- Register Operations To Perform After Commit --------
 
     /*
      * Allows us to register operations that should only be

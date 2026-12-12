@@ -6,30 +6,27 @@ import java.sql.SQLException;
 
 public final class DatabaseConnection {
 
-    // Address of our local MySQL database
+    // Location of our local MySQL database
     private static final String URL = "jdbc:mysql://localhost:3306/roms";
 
-    // Prevent objects of this utility class from being created
-    private DatabaseConnection() {
-    }
+    // Block creation of instances of this class.
+    private DatabaseConnection() {}
 
-    // Establish and return a new connection to the database
+    // Return a new connection to the database.
     public static Connection getConnection() throws SQLException {
 
-        // Retrieve credentials from environment variables instead of storing
-        // passwords in our source code
+        // Read password and username from environment variables.
+        // Do not hardcode password in code.
         String username = System.getenv("ROMS_DB_USER");
         String password = System.getenv("ROMS_DB_PASSWORD");
 
-        // Make sure the required credentials have been configured
-        if (username == null || username.isBlank()
-                || password == null || password.isBlank()) {
+        // Verify username and password have been set in the environment.
+        if (username == null || username.isBlank() || password == null || password.isBlank()) {
 
-            throw new IllegalStateException("Database credentials have not been configured."
-            );
+            throw new IllegalStateException("Database credentials have not been configured.");
         }
 
-        // Establish a connection using the JDBC driver
+        // Create connection using JDBC driver.
         return DriverManager.getConnection(URL, username, password);
     }
 }

@@ -34,16 +34,14 @@ public class Order {
         this(TemporaryIds.next(), visit, createdAt);
     }
 
-    public Order(int orderId, TableVisit visit,
-                 LocalDateTime createdAt) {
+    public Order(int orderId, TableVisit visit, LocalDateTime createdAt) {
 
         this(orderId, visit, createdAt, false);
     }
 
     // Shared constructor used for both new orders and reconstruction of
     // previously saved orders.
-    private Order(int orderId, TableVisit visit, LocalDateTime createdAt,
-                  boolean restoring) {
+    private Order(int orderId, TableVisit visit, LocalDateTime createdAt, boolean restoring) {
 
         // Every order must belong to a customer visit
         // and have a valid creation time.
@@ -59,8 +57,7 @@ public class Order {
 
         // An order cannot be created before its visit began.
         if (createdAt.isBefore(visit.getOpenedAt())) {
-            throw new IllegalArgumentException("Order cannot be created " +
-                    "before the visit began");
+            throw new IllegalArgumentException("Order cannot be created before the visit began");
         }
 
         if (orderId == 0) {
@@ -89,8 +86,7 @@ public class Order {
     public void assignGeneratedId(int generatedId) {
 
         if (orderId >= 0 || generatedId <= 0) {
-            throw new IllegalStateException("Only a new object can receive a " +
-                    "positive generated ID");
+            throw new IllegalStateException("Only a new object can receive a positive generated ID");
         }
 
         this.orderId = generatedId;
@@ -144,7 +140,6 @@ public class Order {
         return List.copyOf(items);
     }
 
-
     // Allow food modifications only before kitchen acceptance or payment.
     public void ensureFoodEditable() {
         if (paymentStatus == PaymentStatus.PAID) {
@@ -164,7 +159,6 @@ public class Order {
         if (item == null) {
             throw new IllegalArgumentException("Item can not be null");
         }
-
 
         // Each order item will have a unique ID even if they refer to the same menu item
         for (OrderItem existing : items) {
@@ -225,7 +219,6 @@ public class Order {
         this.status = OrderStatus.PENDING;
     }
 
-
     // Move an order through kitchen workflow (valid transitions)
     public void updateStatus(OrderStatus newStatus) {
         if (newStatus == null) {
@@ -234,10 +227,12 @@ public class Order {
 
         boolean validTransition =
                 /* Status changes from PENDING to PREPARING */
-                (status == OrderStatus.PENDING && newStatus == OrderStatus.PREPARING) ||
+                (status == OrderStatus.PENDING && newStatus == OrderStatus.PREPARING)
+                        ||
 
                         /* OR from PREPARING to READY */
-                        (status == OrderStatus.PREPARING && newStatus == OrderStatus.READY) ||
+                        (status == OrderStatus.PREPARING && newStatus == OrderStatus.READY)
+                        ||
 
                         /* OR from READY to SERVED */
                         (status == OrderStatus.READY && newStatus == OrderStatus.SERVED);
@@ -284,14 +279,14 @@ public class Order {
             }
 
             /*
-                Ensure that the customer has selected an item from
-                each required combo group.
-                ComboGroup: What the restaurant requires the customer to select
-                For example:
-                Main Course - ID 1
-                Side - ID 2
-                Drink -ID 3
-             */
+               Ensure that the customer has selected an item from
+               each required combo group.
+               ComboGroup: What the restaurant requires the customer to select
+               For example:
+               Main Course - ID 1
+               Side - ID 2
+               Drink -ID 3
+            */
             for (ComboGroup group : item.getMenuItem().getComboGroups()) {
 
                 // Initially assume customer has not made a selection from
@@ -323,8 +318,7 @@ public class Order {
                 // Reject the order if the customer has not selected an
                 // item from the current group.
                 if (!hasSelection) {
-                    throw new IllegalStateException("Missing selection for combo group: "
-                            + group.getName());
+                    throw new IllegalStateException("Missing selection for combo group: " + group.getName());
                 }
             }
         }
@@ -407,12 +401,18 @@ public class Order {
         this.closedAt = cancelledAt;
     }
 
-
     // Reconstruct an existing order without repeating its original submission,
     // preparation or payment operations.
-    public static Order restore(int orderId, TableVisit visit, LocalDateTime createdAt,
-            Integer dailyOrderNumber, LocalDate orderDate, OrderStatus status,
-            PaymentStatus paymentStatus, LocalDateTime submittedAt, LocalDateTime closedAt,
+    public static Order restore(
+            int orderId,
+            TableVisit visit,
+            LocalDateTime createdAt,
+            Integer dailyOrderNumber,
+            LocalDate orderDate,
+            OrderStatus status,
+            PaymentStatus paymentStatus,
+            LocalDateTime submittedAt,
+            LocalDateTime closedAt,
             List<OrderItem> items) {
 
         if (orderId <= 0 || status == null || paymentStatus == null) {
@@ -436,6 +436,4 @@ public class Order {
 
         return order;
     }
-
 }
-

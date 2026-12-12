@@ -3,481 +3,359 @@ package com.roms.service;
 import com.roms.model.*;
 import com.roms.repository.*;
 import com.roms.enums.*;
+import com.roms.database.TransactionManager;
 
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
 public class OrderService {
 
+    private final AuthenticationService authenticationService;
     private final OrderRepository orderRepository;
     private final RestaurantTableRepository tableRepository;
     private final MenuService menuService;
     private final TableVisitRepository visitRepository;
 
+    // Maximum number of attempts to submit an order in case
+    // of conflicting daily order numbers.
+    private static final int MAX_SUBMISSION_ATTEMPTS = 3;
 
     public OrderService(
             OrderRepository orderRepository,
             RestaurantTableRepository tableRepository,
             TableVisitRepository visitRepository,
-            MenuService menuService) {
+            MenuService menuService,
+            AuthenticationService authenticationService) {
 
         this.orderRepository = orderRepository;
         this.tableRepository = tableRepository;
         this.visitRepository = visitRepository;
         this.menuService = menuService;
+        this.authenticationService = java.util.Objects.requireNonNull(authenticationService);
     }
 
-    /*
-        ==============================
-                  RETRIEVALS
-        ==============================
-    */
-
-    // -------- Get Order By ID --------
-
+    // RETRIEVALS
+    // Used to find an order by order ID. Orders can be seen by the kitchen staff only after
+    // being submitted.
     public Order getOrderById(int orderId) {
 
-        return orderRepository.findById(orderId).orElseThrow(() ->
-                new IllegalArgumentException("Order does not exist"));
+        AuthenticationService.UserProfile user = authenticationService.requireAuthenticatedUser();
+        Order order = orderRepository
+                .findById(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("Order does not exist"));
+
+        if (user.role() == UserRole.KITCHEN_STAFF && order.getSubmittedAt() == null) {
+            throw new IllegalStateException("Kitchen staff cannot access unsubmitted orders");
+        }
+
+        return order;
     }
 
-    // -------- Get All Orders --------
-
+    // Based on the role of the signed-in employee, lists orders visible to them, including
+    // closed and cancelled orders.
     public List<Order> getAllOrders() {
 
-        // Retrieve all orders, including completed and cancelled orders.
-        return orderRepository.findAll();
+        authenticationService.requireAuthenticatedUser();
+        return filterOrdersByRole(orderRepository.findAll());
     }
 
-    // -------- Get Open Orders --------
-
+    // Displays active orders (not closed or cancelled) depending on the role of the employee
+    // logged in.
     public List<Order> getOpenOrders() {
 
-        // Retrieve orders that have not been closed or cancelled.
-        return orderRepository.findAllOpen();
+        authenticationService.requireAuthenticatedUser();
+        return filterOrdersByRole(orderRepository.findAllOpen());
     }
 
-    // -------- Get Orders By Status --------
-
+    // Lists visible orders with the requested status.
     public List<Order> getOrdersByStatus(OrderStatus status) {
+
+        authenticationService.requireAuthenticatedUser();
 
         if (status == null) {
             throw new IllegalArgumentException("Order status cannot be null");
         }
 
-        // Retrieve orders that currently have the specified status.
-        return orderRepository.findByStatus(status);
+        return filterOrdersByRole(orderRepository.findByStatus(status));
     }
 
-    // -------- Get Orders By Table --------
-
+    // Lists current and previous orders assigned to a table.
     public List<Order> getOrdersByTable(int tableId) {
 
-        // Verify that the restaurant table exists.
+        requireOrderManagementAccess();
         getTableById(tableId);
 
-        // Retrieve all orders associated with the table.
         return orderRepository.findByTableId(tableId);
     }
 
-    // -------- Get Orders By Date --------
-
+    // Orders are listed based on the date they were submitted.
     public List<Order> getOrdersByDate(LocalDate orderDate) {
+
+        requireOrderManagementAccess();
 
         if (orderDate == null) {
             throw new IllegalArgumentException("Order date cannot be null");
         }
 
-        // Retrieve orders that were submitted on the given date.
         return orderRepository.findByOrderDate(orderDate);
     }
 
-    // -------- Retrieve Restaurant Table --------
-
+    // Retrieves the restaurant table that corresponds to the provided table ID.
     private RestaurantTable getTableById(int tableId) {
 
-        return tableRepository.findById(tableId).orElseThrow(() ->
-                new IllegalArgumentException("Table does not exist"));
+        return tableRepository
+                .findById(tableId)
+                .orElseThrow(() -> new IllegalArgumentException("Table does not exist"));
     }
 
-    // -------- Get Orders By Visit --------
-
+    // For an existing customer visit (open or closed), lists the visible orders associated with
+    // the visit.
     public List<Order> getOrdersByVisit(int visitId) {
 
-        // Verify that the customer visit exists.
-        visitRepository.findById(visitId).orElseThrow(
-                () -> new IllegalArgumentException("Customer visit does not exist"));
+        requireOrderManagementAccess();
 
-        // Retrieve all orders belonging to the specified visit.
+        visitRepository
+                .findById(visitId)
+                .orElseThrow(() -> new IllegalArgumentException("Customer visit does not exist"));
+
         return orderRepository.findByVisitId(visitId);
     }
 
-    // -------- Retrieve Order Item --------
-
+    // Retrieves an item of the order or rejects the ID if it doesn’t belong to the order.
     private OrderItem getOrderItem(Order order, int orderItemId) {
 
-        // Go through all items belonging to the order.
         for (OrderItem item : order.getItems()) {
 
-            // Return the item whose ID matches the provided ID.
             if (item.getOrderItemID() == orderItemId) {
                 return item;
             }
         }
 
-        // Reject the request if the item does not belong to this order.
         throw new IllegalArgumentException("Order item does not exist in this order");
     }
 
-    // -------- Retrieve Combo Group --------
-
+    // Within the menu configuration for the combo, looks up and returns the group requested.
     private ComboGroup getComboGroup(MenuItem menuItem, int groupId) {
 
-        // Only combo menu items contain combo groups.
         if (!menuItem.isCombo()) {
             throw new IllegalArgumentException("Menu item is not a combo");
         }
 
-        // Go through all groups belonging to the combo.
         for (ComboGroup group : menuItem.getComboGroups()) {
 
-            // Return the group whose ID matches the provided ID.
             if (group.getGroupId() == groupId) {
                 return group;
             }
         }
 
-        // The requested group does not belong to this combo.
-        // A dessert group is not available for a meal combo that
-        // only contains main, side and drink
         throw new IllegalArgumentException("Combo group does not exist in this menu item");
-
     }
 
-    // -------- Retrieve Combo Choice --------
-
+    /*
+    For the specified group, retrieves the ComboChoice associated with the supplied menu item
+    ID. For example, attempting to select fries from the drink group when they are offered in
+    the side group but not in the drink group will result in an exception.
+    */
     private ComboChoice getComboChoice(ComboGroup group, int menuItemId) {
 
-        // Go through all choices belonging to the combo group.
         for (ComboChoice choice : group.getChoices()) {
 
-            // Return the choice that references the menu item
-            // selected by the customer.
             if (choice.getMenuItem().getMenuItemId() == menuItemId) {
                 return choice;
             }
         }
 
-        // The requested menu item is not an allowed choice within this combo group.
-        // For example: Fries are not a valid choice in a drink group
         throw new IllegalArgumentException("Menu item is not a valid choice for this combo group");
-
     }
 
-    // -------- Retrieve Customer's Combo Selection --------
-
+    // Looks up the customer’s selection for the specified combo group, throwing an exception if
+    // no selection is available.
     private OrderComboSelection getComboSelection(OrderItem orderItem, int groupId) {
 
-        // Go through all selections made for this order item.
         for (OrderComboSelection selection : orderItem.getComboSelections()) {
 
-            // Return the customer's selection belonging to the requested combo group.
             if (selection.getGroup().getGroupId() == groupId) {
                 return selection;
             }
         }
 
-        // The customer has not made a selection from this group.
         throw new IllegalArgumentException("No selection exists for this combo group");
-
     }
 
-    /*
-        ==============================
-                ORDER CREATION
-        ==============================
-    */
-
-    // -------- Create Order --------
+    // ORDER CREATION
+    // Generates a draft order for an open visit on an occupied table. A visit can have only one
+    // draft order associated with it.
 
     public Order createOrder(int tableId) {
 
-        // Retrieve the table and verify that it exists.
-        RestaurantTable table = getTableById(tableId);
+        requireOrderManagementAccess();
 
-        // Orders can only be created for tables currently occupied by customers.
-        if (table.getStatus() != TableStatus.OCCUPIED) {
-            throw new IllegalStateException("Table must be occupied before creating an order");
-        }
+        return TransactionManager.inTransaction(() -> {
+            RestaurantTable table = getTableById(tableId);
 
-        // Retrieve the current customer visit for this table.
-        // An order must belong to an open visit.
-        TableVisit visit = visitRepository.findOpenByTableId(tableId)
-                .orElseThrow(() -> new IllegalStateException("Table does not have an open visit"));
+            if (table.getStatus() != TableStatus.OCCUPIED) {
+                throw new IllegalStateException("Table must be occupied before creating an order");
+            }
 
-        // Prevent the creation of another draft order if the visit already
-        // contains an unfinished draft.
-        if (orderRepository.existsDraftOrderByVisitId(visit.getVisitId())) {
-            throw new IllegalStateException("Customer visit already contains a draft order");
-        }
+            TableVisit visit = visitRepository
+                    .findOpenByTableId(tableId)
+                    .orElseThrow(() -> new IllegalStateException("Table does not have an open visit"));
 
-        // Create a new order belonging to the current visit.
-        Order order = new Order(visit, LocalDateTime.now());
+            if (orderRepository.existsDraftOrderByVisitId(visit.getVisitId())) {
+                throw new IllegalStateException("Customer visit already contains a draft order");
+            }
 
-        // Save the newly created order in the database.
-        orderRepository.insert(order);
-
-        // Return the new order so that items can be added to it.
-        return order;
+            Order order = new Order(visit, LocalDateTime.now());
+            orderRepository.insert(order);
+            return order;
+        });
     }
 
-
-    /*
-        ==============================
-            ORDER ITEM MANAGEMENT
-        ==============================
-    */
-
-    // -------- Add Order Item --------
-
+    // ORDER ITEM MANAGEMENT
+    // Inserts an item on an editable order with its current price.
     public void addOrderItem(int orderId, int menuItemId, int quantity) {
 
-        // Retrieve the order to which the item will be added.
+        requireOrderManagementAccess();
         Order order = getOrderById(orderId);
-
-        // Ensure that the order can still be modified.
         order.ensureFoodEditable();
 
-        // Check whether the selected menu item can currently
-        // be ordered by customers.
         if (!menuService.isMenuItemOrderable(menuItemId)) {
             throw new IllegalStateException("Menu item is currently unavailable");
         }
 
-        // Retrieve the menu item and its current price.
         MenuItem menuItem = menuService.getMenuItemById(menuItemId);
-
-        // Create an order item using the current menu price.
-        // The constructor also checks whether the quantity is valid.
         OrderItem orderItem = new OrderItem(menuItem, quantity, menuItem.getPrice());
-
-        // Add the item to the order.
-        // The Order class prevents duplicate order item IDs.
         order.addItem(orderItem);
-
-        // Save the order and its updated contents.
         orderRepository.update(order);
     }
 
-    // -------- Remove Order Item --------
-
+    // Removes an order item with any combo choices and customizations with it.
     public void removeOrderItem(int orderId, int orderItemId) {
 
-        // Retrieve the order from which the item will be removed.
+        requireOrderManagementAccess();
         Order order = getOrderById(orderId);
-
-        // Ensure that the order can still be modified.
         order.ensureFoodEditable();
-
-        // Verify that the item being removed belongs to this order.
         getOrderItem(order, orderItemId);
-
-        // Remove the item along with its selections and customisations.
         order.removeItem(orderItemId);
-
-        // Save the updated order.
         orderRepository.update(order);
     }
 
-    // -------- Update Item Quantity --------
-
+    // Changes the quantity of an item on an editable order.
     public void updateItemQuantity(int orderId, int orderItemId, int quantity) {
 
-        // Retrieve the order containing the item.
+        requireOrderManagementAccess();
         Order order = getOrderById(orderId);
-
-        // Ensure that the order can still be modified.
         order.ensureFoodEditable();
-
-        // Find the item whose quantity will be changed.
         OrderItem orderItem = getOrderItem(order, orderItemId);
 
-        // If the customer requests more units of the item, ensure that the
-        // item and its selected options can still be ordered.
+        // Availability is only checked when quantity is increased. A customer may decrease the
+        // quantity of an item that is out of stock in the kitchen.
         if (quantity > orderItem.getQuantity()) {
             validateOrderItem(orderItem);
         }
 
-        // Update the quantity.
-        // The model prevents zero or negative quantities.
         orderItem.setQuantity(quantity);
-
-        // Save the updated order.
         orderRepository.update(order);
     }
 
+    // CUSTOMISATION MANAGEMENT
+    // Creates a customisation at its additional charge after validating that the customisation
+    // is permitted on that item.
+    private OrderItemCustomisation createCustomisation(int menuItemId, int optionId) {
 
-    /*
-        ==============================
-            CUSTOMISATION MANAGEMENT
-        ==============================
-    */
-
-    // -------- Create Customisation (Helper method) --------
-
-    // Create a customisation after checking that it is active and
-    // allowed for the specified menu item.
-    private OrderItemCustomisation createCustomisation(
-            int menuItemId, int optionId) {
-
-        // Retrieve the latest information about the menu item.
         MenuItem menuItem = menuService.getMenuItemById(menuItemId);
-
-        // Ensure that the requested customisation is active
-        // and assigned to this menu item.
         CustomisationOption option = validateCustomisation(menuItem, optionId);
-
-        // Create the customisation using its current additional price.
         return new OrderItemCustomisation(option, option.getAdditionalPrice());
-
     }
 
-    // -------- Add Customisation --------
+    // Applies a customisation to an item in an editable order.
+    public void addCustomisation(int orderId, int orderItemId, int optionId) {
 
-    public void addCustomisation(
-            int orderId, int orderItemId, int optionId) {
-
-        // Retrieve the order and ensure it can still be modified.
+        requireOrderManagementAccess();
         Order order = getOrderById(orderId);
         order.ensureFoodEditable();
-
-        // Find the item to which the customisation will be added.
         OrderItem orderItem = getOrderItem(order, orderItemId);
 
-        // Combos must be customised through their individual selections.
         if (orderItem.getMenuItem().isCombo()) {
-            throw new IllegalArgumentException("Customise the individual " +
-                    "combo selections instead");
+            throw new IllegalArgumentException("Customise the individual " + "combo selections instead");
         }
 
-        // Validate and create the requested customisation.
         OrderItemCustomisation customisation =
                 createCustomisation(orderItem.getMenuItem().getMenuItemId(), optionId);
-
-        // Add the customisation directly to the regular order item.
         orderItem.addCustomisation(customisation);
-
-        // Save the updated order.
         orderRepository.update(order);
-
     }
 
-    // -------- Remove Customisation --------
-
+    // Removes a customisation on an item in an editable order.
     public void removeCustomisation(int orderId, int orderItemId, int optionId) {
 
-        // Retrieve the order and ensure it can still be modified.
+        requireOrderManagementAccess();
         Order order = getOrderById(orderId);
         order.ensureFoodEditable();
-
-        // Find the item from which the customisation will be removed.
         OrderItem orderItem = getOrderItem(order, orderItemId);
 
-        // Customisations for combos must be removed from their individual
-        // selected components.
         if (orderItem.getMenuItem().isCombo()) {
-            throw new IllegalArgumentException("Remove customisations from " +
-                    "the combo selections instead");
+            throw new IllegalArgumentException("Remove customisations from " + "the combo selections instead");
         }
 
-        // Remove the customisation using its option ID.
         orderItem.removeCustomisation(optionId);
-
-        // Save the updated order.
         orderRepository.update(order);
     }
 
+    // COMBO SELECTION MANAGEMENT
+    // Sets the choice for a combo group on an editable order.
+    public void setComboSelection(int orderId, int orderItemId, int groupId, int menuItemId) {
 
-    /*
-        ==============================
-            COMBO SELECTION MANAGEMENT
-        ==============================
-    */
-
-    // -------- Set Combo Selection --------
-
-    public void setComboSelection(int orderId, int orderItemId, int groupId,
-                                  int menuItemId) {
-
-        // Retrieve the order and ensure it can still be modified.
+        requireOrderManagementAccess();
         Order order = getOrderById(orderId);
         order.ensureFoodEditable();
-
-        // Find the combo ordered by the customer.
         OrderItem orderItem = getOrderItem(order, orderItemId);
+        OrderComboSelection existingSelection = getExistingSelection(groupId, orderItem);
 
-        // Initially assume that the customer has not made a selection
-        // from the requested combo group.
-        OrderComboSelection existingSelection =
-                getExistingSelection(groupId, orderItem);
-
-        // If the customer selects the same menu item again,
-        // keep the existing selection, price and customisations.
-        if (existingSelection != null &&
-                existingSelection.getMenuItem().getMenuItemId() == menuItemId) {
+        // If the customer chooses the same item from the menu again, keep their current
+        // selection, price, and customisations.
+        if (existingSelection != null && existingSelection.getMenuItem().getMenuItemId() == menuItemId) {
             return;
         }
 
-        // Retrieve the current configuration of the combo.
-        MenuItem combo =
-                menuService.getMenuItemById(orderItem.getMenuItem().getMenuItemId());
-
-        // Verify that the requested group belongs to the combo.
+        MenuItem combo = menuService.getMenuItemById(orderItem.getMenuItem().getMenuItemId());
         ComboGroup group = getComboGroup(combo, groupId);
-
-        // Verify that the selected menu item is offered as a choice within
-        // the requested group.
         ComboChoice choice = getComboChoice(group, menuItemId);
 
-        // Ensure that the selected menu item can currently be ordered.
         if (!menuService.isMenuItemOrderable(menuItemId)) {
-            throw new IllegalStateException("Selected combo component is " +
-                    "currently unavailable");
+            throw new IllegalStateException("Selected combo component is " + "currently unavailable");
         }
 
-        // Retrieve the current information about the selected item.
         MenuItem component = menuService.getMenuItemById(menuItemId);
 
-        // Create the new selection using the additional price assigned to this
-        // particular combo choice.
-        OrderComboSelection newSelection = new OrderComboSelection(group, component,
-                choice.getAdditionalPrice());
+        /*
+        ComboChoice reflects any additional charge of choosing that item within the combo. For
+        example, upgrading to poutine may cost $2 on the combo, but poutine may be $7 on its
+        own.
+        */
+        OrderComboSelection newSelection = new OrderComboSelection(group, component, choice.getAdditionalPrice());
 
-        // If the customer already selected an item from this group,
-        // remove that selection and its associated customisations.
-        // Otherwise, there is nothing to remove.
+        /*
+        Removing a choice will remove any customisations of that choice. This is because, for
+        example, if a customer selects extra gravy on a choice of fries and then changes their
+        side, the gravy is removed as well.
+        */
+
         if (existingSelection != null) {
             orderItem.removeComboSelection(groupId);
         }
 
-        // Add the customer's new selection.
         orderItem.addComboSelection(newSelection);
-
-        // Save the order after all changes have been made.
         orderRepository.update(order);
-
     }
 
-    // -------- Get Existing Selection --------
+    // This returns the customer’s choice of a specified combo group, or null if no choice has
+    // been made.
+    private static OrderComboSelection getExistingSelection(int groupId, OrderItem orderItem) {
 
-    // Find the customer's existing selection from the requested
-    // combo group. Return null if no selection has been made.
-    private static OrderComboSelection getExistingSelection(
-            int groupId, OrderItem orderItem) {
-
-        for (OrderComboSelection existing :
-                orderItem.getComboSelections()) {
+        for (OrderComboSelection existing : orderItem.getComboSelections()) {
 
             if (existing.getGroup().getGroupId() == groupId) {
                 return existing;
@@ -487,181 +365,108 @@ public class OrderService {
         return null;
     }
 
-    // -------- Remove Combo Selection --------
-
+    // Deletes the selected component, including its customisations, from a combo group.
     public void removeComboSelection(int orderId, int orderItemId, int groupId) {
 
-        // Retrieve the order and ensure it can still be modified.
+        requireOrderManagementAccess();
         Order order = getOrderById(orderId);
         order.ensureFoodEditable();
-
-        // Find the ordered combo.
         OrderItem orderItem = getOrderItem(order, orderItemId);
-
-        // Verify that a selection exists for the specified group.
         getComboSelection(orderItem, groupId);
-
-        // Remove the selection and any customisations associated
-        // with the selected component.
         orderItem.removeComboSelection(groupId);
-
-        // Save the updated order.
         orderRepository.update(order);
     }
 
+    // COMBO CUSTOMISATIONS
+    // Adds an allowed customisation to the selected component for a particular combo group.
+    public void addComboSelectionCustomisation(int orderId, int orderItemId, int groupId, int optionId) {
 
-    /*
-        ==============================
-            COMBO CUSTOMISATIONS
-        ==============================
-    */
-
-    public void addComboSelectionCustomisation(
-            int orderId, int orderItemId,
-            int groupId, int optionId) {
-
-        // Retrieve the order and ensure it can still be modified.
+        requireOrderManagementAccess();
         Order order = getOrderById(orderId);
         order.ensureFoodEditable();
-
-        // Find the combo ordered by the customer.
         OrderItem orderItem = getOrderItem(order, orderItemId);
-
-        // Find the selected component that the customer wants to customise.
         OrderComboSelection selection = getComboSelection(orderItem, groupId);
-
-        // Validate and create the requested customisation.
-        OrderItemCustomisation customisation = createCustomisation(
-                selection.getMenuItem().getMenuItemId(), optionId);
-
-        // Add the customisation to the selected combo component.
+        OrderItemCustomisation customisation =
+                createCustomisation(selection.getMenuItem().getMenuItemId(), optionId);
         selection.addCustomisation(customisation);
-
-        // Save the updated order.
         orderRepository.update(order);
     }
 
-    // -------- Remove Combo Selection Customisation --------
+    // Deletes a customisation on the selected component for a particular combo group.
+    public void removeComboSelectionCustomisation(int orderId, int orderItemId, int groupId, int optionId) {
 
-    public void removeComboSelectionCustomisation(
-            int orderId, int orderItemId,
-            int groupId, int optionId) {
-
-        // Retrieve the order and ensure it can still be modified.
+        requireOrderManagementAccess();
         Order order = getOrderById(orderId);
         order.ensureFoodEditable();
-
-        // Find the ordered combo.
         OrderItem orderItem = getOrderItem(order, orderItemId);
-
-        // Find the selected component from which the customisation will be removed.
         OrderComboSelection selection = getComboSelection(orderItem, groupId);
-
-        // Remove the customisation from the selected component.
         selection.removeCustomisation(optionId);
-
-        // Save the updated order.
         orderRepository.update(order);
-
     }
 
-    /*
-        ==============================
-               ORDER VALIDATION
-        ==============================
-    */
-
-    // -------- Validate Order Item --------
-
+    // ORDER VALIDATION
+    // Checks the item ordered, and the options selected on it, against the current menu.
     private void validateOrderItem(OrderItem orderItem) {
 
-        // Obtain the ID of the menu item ordered by the customer.
         int menuItemId = orderItem.getMenuItem().getMenuItemId();
 
-        // Ensure that the ordered menu item can currently be ordered.
         if (!menuService.isMenuItemOrderable(menuItemId)) {
             throw new IllegalStateException("Menu item is currently unavailable: "
-                            + orderItem.getMenuItem().getName());
+                    + orderItem.getMenuItem().getName());
         }
 
-        // Retrieve the latest information about the menu item.
         MenuItem menuItem = menuService.getMenuItemById(menuItemId);
 
-        // Validate the selected options according to whether the ordered
-        // item is a combo or a regular item.
+        // Normally items hold customisations. In a combo, each individual selected item can
+        // have customisations.
         if (menuItem.isCombo()) {
 
             validateComboSelections(orderItem, menuItem);
-
         } else {
 
-            // Check every customisation selected for the regular item.
-            for (OrderItemCustomisation customisation :
-                    orderItem.getSelectedCustomisations()) {
-
-                // Ensure that the customisation is still active and assigned
-                // to the ordered menu item.
+            for (OrderItemCustomisation customisation : orderItem.getSelectedCustomisations()) {
                 validateCustomisation(menuItem, customisation.getOption().getOptionId());
             }
         }
     }
 
-    // -------- Validate Combo Selections --------
-
+    // Verifies existing selections against the current combo configuration. The system verifies
+    // missing selections from required groups separately before submitting the order.
     private void validateComboSelections(OrderItem orderItem, MenuItem combo) {
-
-        // Go through every selection made by the customer.
         for (OrderComboSelection selection : orderItem.getComboSelections()) {
 
-            // Obtain the IDs of the selected group and menu item.
             int groupId = selection.getGroup().getGroupId();
-
             int menuItemId = selection.getMenuItem().getMenuItemId();
 
-            // Verify that the selected group still belongs to the current
-            // configuration of the combo.
+            // The selection object saves what the customer picked. To confirm that the choice
+            // is valid for the current group configuration use its group ID and menu item ID.
             ComboGroup group = getComboGroup(combo, groupId);
-
-            // Verify that the selected menu item is still offered as a choice
-            // within this group.
             getComboChoice(group, menuItemId);
 
-            // Ensure that the selected component can still be ordered.
             if (!menuService.isMenuItemOrderable(menuItemId)) {
-                throw new IllegalStateException("Selected combo component is " +
-                        "currently unavailable: " + selection.getMenuItem().getName());
+                throw new IllegalStateException("Selected combo component is " + "currently unavailable: "
+                        + selection.getMenuItem().getName());
             }
 
-            // Retrieve the latest information about the component.
             MenuItem component = menuService.getMenuItemById(menuItemId);
 
-            // Go through all customisations selected for this individual combo component.
             for (OrderItemCustomisation customisation : selection.getSelectedCustomisations()) {
-
-                // Ensure that each customisation is still active and assigned
-                // to the selected component.
                 validateCustomisation(component, customisation.getOption().getOptionId());
-
             }
         }
     }
 
-    // -------- Validate Customisation --------
-
+    // Returns a customisation option only if it is active and on the selected menu item.
     private CustomisationOption validateCustomisation(MenuItem menuItem, int optionId) {
 
-        // Retrieve the current information about the requested customisation from the database.
         CustomisationOption option = menuService.getCustomisationOptionById(optionId);
 
-        // Customers cannot select an inactive customisation.
         if (!option.isActive()) {
             throw new IllegalStateException("Customisation option is currently unavailable");
         }
 
-        // Go through the customisations assigned to this menu item.
         for (CustomisationOption assignedOption : menuItem.getCustomisations()) {
 
-            // Return the requested option if it is assigned to this particular menu item.
             if (assignedOption.getOptionId() == optionId) {
                 return option;
             }
@@ -669,118 +474,183 @@ public class OrderService {
 
         // The customisation exists but is not allowed for the selected menu item.
         // For example: Extra cheese is not an available customisation for a brownie.
-        throw new IllegalArgumentException("Customisation is not allowed for " +
-                "this menu item");
+        throw new IllegalArgumentException("Customisation is not allowed for " + "this menu item");
     }
 
-    // -------- Validate Order Before Submission --------
-
+    // Verifies that the order contains at least one item, that every item and its selected
+    // options are still orderable, and that all required combo selections have been made.
     private void validateOrderForSubmission(Order order) {
 
-        // An empty order cannot be submitted to the kitchen.
         if (order.getItems().isEmpty()) {
             throw new IllegalStateException("Order must contain at least one item");
         }
 
-        // Go through every item belonging to the order.
         for (OrderItem orderItem : order.getItems()) {
 
-            // Ensure that the ordered item and all selected options can still be ordered.
             validateOrderItem(orderItem);
 
-            // Regular items do not require combo selections.
             if (!orderItem.getMenuItem().isCombo()) {
                 continue;
             }
 
-            // Retrieve the latest configuration of the combo.
-            MenuItem combo = menuService.getMenuItemById(
-                    orderItem.getMenuItem().getMenuItemId());
+            MenuItem combo = menuService.getMenuItemById(orderItem.getMenuItem().getMenuItemId());
 
-            // Ensure that the customer has made a selection from every group
-            // currently belonging to the combo.
+            /*
+            Validate the selected groups against the current menu. For example, if a drink
+            choice is not made, then a user cannot submit the order even if both burger and
+            fries selections have been made.
+            */
+
             for (ComboGroup group : combo.getComboGroups()) {
                 getComboSelection(orderItem, group.getGroupId());
             }
         }
     }
 
+    // ORDER LIFECYCLE MANAGEMENT
     /*
-        ==============================
-          ORDER LIFECYCLE MANAGEMENT
-        ==============================
+    Submits a draft order to the kitchen, and gets the daily order number for it.
+
+    Two waiters might attempt to submit orders using number 43 if 42 is the last order number
+    for the day. For any given date, the database permits only one order with that number. We
+    roll back the unsuccessful transaction and attempt the submission again with the next
+    available number.
     */
-
-    // -------- Submit Order --------
-
     public void submitOrder(int orderId) {
 
-        // Retrieve the order that will be submitted.
-        Order order = getOrderById(orderId);
+        requireOrderManagementAccess();
 
-        // Only draft orders can be submitted to the kitchen.
-        if (order.getStatus() != OrderStatus.DRAFT) {
-            throw new IllegalStateException("Only draft orders can be submitted");
+        for (int attempt = 1; attempt <= MAX_SUBMISSION_ATTEMPTS; attempt++) {
+
+            try {
+                TransactionManager.inTransaction(() -> {
+
+                    // Before each submission attempt, retrieve the order from the database. The
+                    // following checks can then verify its draft status and whether its items
+                    // and selected options are still available.
+                    Order order = getOrderById(orderId);
+
+                    if (order.getStatus() != OrderStatus.DRAFT) {
+                        throw new IllegalStateException("Only draft orders can be submitted");
+                    }
+
+                    validateOrderForSubmission(order);
+                    LocalDateTime submittedAt = LocalDateTime.now();
+                    LocalDate orderDate = submittedAt.toLocalDate();
+                    int dailyOrderNumber = orderRepository.getNextDailyOrderNumber(orderDate);
+                    order.submit(dailyOrderNumber, orderDate, submittedAt);
+                    orderRepository.update(order);
+                });
+
+                return;
+
+            } catch (RepositoryException e) {
+
+                // Only retry when submission fails because of a conflicting daily order number.
+                // Other failures are reported immediately. MAX_SUBMISSION_ATTEMPTS controls the
+                // maximum number of submission attempts.
+                if (!isDailyOrderNumberConflict(e) || attempt == MAX_SUBMISSION_ATTEMPTS) {
+                    throw e;
+                }
+            }
         }
-
-        // Ensure that the order is complete and all ordered items and selected
-        // options are currently available.
-        validateOrderForSubmission(order);
-
-        // Record the current submission date and time.
-        LocalDateTime submittedAt = LocalDateTime.now();
-
-        // Obtain the order date from the submission time.
-        LocalDate orderDate = submittedAt.toLocalDate();
-
-        // Obtain the next order number for this date.
-        int dailyOrderNumber = orderRepository.getNextDailyOrderNumber(orderDate);
-
-        // Submit the order using the existing model method.
-        // This changes its status from DRAFT to PENDING.
-        order.submit(dailyOrderNumber, orderDate, submittedAt);
-
-        // Save the submitted order so that
-        // it becomes accessible to the kitchen.
-        orderRepository.update(order);
     }
 
-    // -------- Update Order Status --------
+    // Checks if the database exception being caught is due to a duplicate daily order number.
+    private boolean isDailyOrderNumberConflict(Throwable exception) {
 
+        Throwable cause = exception;
+
+        // getCause() gives the next exception in the chain. SQL exceptions can be checked to
+        // see if any of them is for duplicate daily order number.
+        while (cause != null) {
+
+            if (cause instanceof SQLException sqlException) {
+
+                // Error code 1062 is returned by MySQL for duplicate key violations. Name of
+                // the constraint is also verified to ensure other constraint violations do not
+                // retry the order submission.
+                if (sqlException.getErrorCode() == 1062
+                        && sqlException.getMessage() != null
+                        && sqlException.getMessage().contains("uq_co_date_number")) {
+
+                    return true;
+                }
+            }
+
+            cause = cause.getCause();
+        }
+
+        return false;
+    }
+
+    // Updates order status, based on the employee’s authorization.
     public void updateOrderStatus(int orderId, OrderStatus newStatus) {
 
-        // Retrieve the order whose status will be changed.
+        requireOrderStatusAccess(newStatus);
         Order order = getOrderById(orderId);
 
-        // Before preparation begins, check that the order is still complete and
-        // its selections remain available.
-        // The waiter may have modified the order after submission.
-        if (order.getStatus() == OrderStatus.PENDING
-                && newStatus == OrderStatus.PREPARING) {
+        // Before starting on an order check to make sure the order is complete. After order is
+        // submitted waiter may modify the order.
+        if (order.getStatus() == OrderStatus.PENDING && newStatus == OrderStatus.PREPARING) {
             validateOrderForSubmission(order);
         }
 
-        // Change the order status.
-        // The Order class prevents invalid status transitions.
         order.updateStatus(newStatus);
-
-        // Save the updated order status.
         orderRepository.update(order);
     }
 
-    // -------- Cancel Order --------
-
+    // Cancels unpaid draft or pending orders.
     public void cancelOrder(int orderId) {
 
-        // Retrieve the order that will be cancelled.
+        requireOrderManagementAccess();
         Order order = getOrderById(orderId);
-
-        // Cancel the order and record the cancellation time. The Order class
-        // ensures that only eligible draft and pending orders can be cancelled.
         order.cancel(LocalDateTime.now());
-
-        // Save the cancelled order. Keep its record for historical purposes.
         orderRepository.update(order);
     }
 
+    // Allows only managers and waiters to perform order management operations.
+    private void requireOrderManagementAccess() {
+
+        authenticationService.requireRole(UserRole.WAITER, UserRole.MANAGER);
+    }
+
+    // Checks to see if the employee has rights to change the status of the order to the status
+    // requested.
+    private void requireOrderStatusAccess(OrderStatus status) {
+
+        if (status == null) {
+            throw new IllegalArgumentException("Order status cannot be null");
+        }
+
+        // Kitchen staff prepare orders, whereas waiters serve them.
+        // Managers can perform both operations.
+        switch (status) {
+            case PREPARING, READY -> {
+                authenticationService.requireRole(UserRole.KITCHEN_STAFF, UserRole.MANAGER);
+            }
+
+            case SERVED -> {
+                requireOrderManagementAccess();
+            }
+
+            default -> {
+                throw new IllegalArgumentException("Requested status cannot be assigned directly");
+            }
+        }
+    }
+
+    // Keeps orders that have not been submitted to the kitchen from the kitchen staff view.
+    private List<Order> filterOrdersByRole(List<Order> orders) {
+
+        AuthenticationService.UserProfile user = authenticationService.requireAuthenticatedUser();
+
+        if (user.role() == UserRole.KITCHEN_STAFF) {
+            return orders.stream()
+                    .filter(order -> order.getSubmittedAt() != null)
+                    .toList();
+        }
+
+        return orders;
+    }
 }

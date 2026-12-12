@@ -37,8 +37,7 @@ public class ComboGroup {
     public void assignGeneratedId(int generatedId) {
 
         if (groupId >= 0 || generatedId <= 0) {
-            throw new IllegalStateException("Only a new object can receive a " +
-                    "positive generated ID");
+            throw new IllegalStateException("Only a new object can receive a " + "positive generated ID");
         }
 
         this.groupId = generatedId;
@@ -107,10 +106,8 @@ public class ComboGroup {
         return false;
     }
 
-
     public void removeChoice(int choiceId) {
-        choices.removeIf(choice ->
-                choice.getChoiceId() == choiceId);
+        choices.removeIf(choice -> choice.getChoiceId() == choiceId);
     }
     /*
      First compares choiceId of the choice being removed with the
